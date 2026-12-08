@@ -193,7 +193,7 @@ revoke all on public.invite_attempts from anon, authenticated;
 
 -- Kod üret (yalnızca sahip). Kod veritabanında hiç kullanılmamış olana kadar yeniden üretilir.
 create or replace function public.create_invite(p_business uuid, p_label text)
-returns text language plpgsql security definer set search_path = public as $$
+returns text language plpgsql security definer set search_path = public, extensions as $$   -- pgcrypto Supabase'de extensions şemasında
 declare abc constant text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; c text; i int; tries int := 0;
 begin
   if auth.uid() is null then raise exception 'Giriş gerekli'; end if;
