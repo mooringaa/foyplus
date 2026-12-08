@@ -1,4 +1,4 @@
-/* Kafe Defteri — Fişler: eski fişleri fotoğraftan okuyup geçmiş sipariş olarak kaydetme */
+/* FöyPlus — Fişler: eski fişleri fotoğraftan okuyup geçmiş sipariş olarak kaydetme */
 (() => {
   const { S, tl, esc, uid, dayKey, parseDay, products, costOf, toast } = Store;
   const jobs = [];               // {id, url, blob, status:'wait'|'reading'|'ready'|'error'|'saved', msg, d:{date,time,payment,printed,lines:[{pid,name,qty,price}]}}

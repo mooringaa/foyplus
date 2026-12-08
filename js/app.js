@@ -1,4 +1,4 @@
-/* Kafe Defteri — uygulama kabuğu: yönlendirme, alt sayfa (sheet), onay penceresi */
+/* FöyPlus — uygulama kabuğu: yönlendirme, alt sayfa (sheet), onay penceresi */
 window.App = (() => {
   const { S, on, esc } = Store;
   const views = {};           // name -> {render(el), live?:bool, enter?()}

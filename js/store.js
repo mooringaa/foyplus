@@ -1,4 +1,4 @@
-/* Kafe Defteri — veri katmanı
+/* FöyPlus — veri katmanı
  * Tüm veriler artifact veritabanında (db) durur; telefon ve bilgisayar aynı veriyi görür.
  * Koleksiyonlar:
  *   ingredients/{id}  malzeme: {id,name,unit:'ml'|'g'|'adet',stock,cost(birim başı ₺),pack:{name,size},lastPackPrice,min}

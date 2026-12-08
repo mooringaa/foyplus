@@ -1,4 +1,4 @@
-/* Kafe Defteri — Masalar: +1 sipariş, duraklat/devam, hesap al, masa taşı */
+/* FöyPlus — Masalar: +1 sipariş, duraklat/devam, hesap al, masa taşı */
 (() => {
   const { S, tl, esc, num, save, moveStock, recipeOf, priceOf, costOf, products, toast } = Store;
   const STATE = {

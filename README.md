@@ -1,6 +1,6 @@
-# Kafe Defteri
+# FöyPlus
 
-Kafe için adisyon, stok ve ciro uygulaması. Telefonda (Android) ve bilgisayarda aynı veriyle çalışır.
+Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş girin, reçeteden stok otomatik düşsün, hangi ürünün ne kazandırdığını görün. Android'de ve bilgisayarda aynı veriyle çalışır.
 
 ## Bölümler
 

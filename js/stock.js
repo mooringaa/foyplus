@@ -1,4 +1,4 @@
-/* Kafe Defteri — Menü (ürün, reçete, seçenek) ve Stok (malzeme, alım, sayım) */
+/* FöyPlus — Menü (ürün, reçete, seçenek) ve Stok (malzeme, alım, sayım) */
 (() => {
   const { S, tl, num, pct, esc, uid, save, remove, products, ingredients, costOf, priceOf, recipeOf, qtyFmt, unitLabel, dayKey, parseDay, toast } = Store;
   const UNITS = [['ml', 'ml (sıvı)'], ['g', 'g (katı)'], ['adet', 'adet']];

@@ -1,4 +1,4 @@
-/* Kafe Defteri — Analiz: günlük / haftalık / aylık / yıllık ciro, ürün kârlılığı, ödeme, giderler, fiş listesi */
+/* FöyPlus — Analiz: günlük / haftalık / aylık / yıllık ciro, ürün kârlılığı, ödeme, giderler, fiş listesi */
 (() => {
   const { S, tl, num, pct, esc, dayKey, parseDay, toast } = Store;
   const P = { day: 'Gün', week: 'Hafta', month: 'Ay', year: 'Yıl' };
