@@ -16,7 +16,7 @@
     el.innerHTML = `
       <div class="view-head"><div class="grow"><h1>Ayarlar</h1><p>${esc(u.email || '')} · ${esc(b.name || '')} · ${isOwner() ? 'Sahip' : 'Çalışan'}</p></div></div>
       <nav class="chips set-nav" aria-label="Ayar bölümleri">
-        <a href="#s-gorunum">Görünüm</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a>${isOwner() ? '<a href="#s-calisan">Çalışanlar</a>' : ''}<a href="#s-hesap">Hesap</a><a href="#s-veri">Verilerim</a>${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
+        <a href="#s-gorunum">Görünüm</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a>${isOwner() ? '<a href="#s-calisan">Çalışanlar</a>' : ''}<a href="#s-hesap">Hesap</a>${isOwner() ? '<a href="#s-veri">Verilerim</a>' : ''}${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
       </nav>
 
       <section class="set" id="s-gorunum">
@@ -75,7 +75,7 @@
         </form>
       </section>
 
-      <section class="set" id="s-veri">
+      <section class="set owner-only" id="s-veri">
         <div class="set-h"><h2>Verilerim</h2><p>Verileriniz size aittir; istediğiniz zaman indirebilirsiniz.</p></div>
         <ul class="facts">
           <li>Veriler Supabase'in Frankfurt (AB) sunucusunda saklanır, trafik HTTPS ile şifrelenir.</li>

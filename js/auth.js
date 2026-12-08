@@ -167,7 +167,9 @@ window.Auth = (() => {
   async function openBusiness(bid, fresh) {
     const { data: b } = await sb.from('businesses').select('id,name,type,city,district').eq('id', bid).maybeSingle();
     setBusiness(b || { id: bid, name: 'İşletmem' });
+    document.body.classList.toggle('is-staff', role === 'staff');
     hide();
+    App.route();                                   // çalışan yetkisiz bir sayfadaysa Masalar'a döner
     if (!started) { started = true; Store.init(SupaDB(sb, bid)); }
     if (fresh) setTimeout(() => Store.toast(fresh === 'own' ? 'Menünüz boş: "+ Yeni ürün" ile ilk ürününüzü ekleyin.' : `${business.name} hazır. Örnek fiyatları Menü'den düzeltebilirsiniz.`), 400);
   }

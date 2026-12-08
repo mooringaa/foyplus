@@ -19,6 +19,7 @@
   const since = ts => { if (!ts) return ''; const m = Math.max(0, Math.round((Date.now() - ts) / 60000)); return m < 60 ? m + ' dk' : Math.floor(m / 60) + ' sa ' + (m % 60) + ' dk'; };
 
   async function loadToday() {
+    if (Auth.role === 'staff') return;          // çalışan ciroyu görmez (veritabanı da izin vermez)
     const d = new Date(); d.setHours(0, 0, 0, 0);
     try {
       const rows = await Store.range('orders', d.getTime(), d.getTime() + 864e5);
@@ -156,7 +157,7 @@
       ${sampleNote()}
       <div class="view-head">
         <div class="grow"><h1>Masalar</h1>
-          <p>${openT.length ? `${openT.length} açık masa · <b class="money">${tl(waiting)}</b> hesabı alınmadı` : 'Açık masa yok'}${today.loaded ? ` · bugün <b class="money">${tl(today.total)}</b> ciro, ${today.count} fiş` : ''}</p></div>
+          <p>${openT.length ? `${openT.length} açık masa · <b class="money">${tl(waiting)}</b> hesabı alınmadı` : 'Açık masa yok'}${today.loaded && Auth.role !== 'staff' ? ` · bugün <b class="money">${tl(today.total)}</b> ciro, ${today.count} fiş` : ''}</p></div>
         <button class="btn" data-act="settings">Masa sayısı: ${n}</button>
       </div>
       <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>

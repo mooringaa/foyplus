@@ -439,3 +439,6 @@ fieldset.f legend{padding:0;margin-bottom:8px;font-size:14px;font-weight:600;col
 .code-in{font:700 24px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-align:center;text-transform:uppercase}
 .auth-out{text-align:center;margin-top:6px!important;border-top:1px solid var(--line);padding-top:12px}
 .inv.revoked .badge{background:var(--panel2);color:var(--muted)}
+
+/* ---------- çalışan görünümü: ciro ve maliyet gizli (veritabanı da okumaya izin vermez) ---------- */
+body.is-staff .cost,body.is-staff .owner-only,body.is-staff #nav [data-v=analiz],body.is-staff #nav [data-v=fisler]{display:none!important}

@@ -14,20 +14,20 @@
     el.innerHTML = `
       ${window.Tables?.sampleNote() || ''}
       <div class="view-head">
-        <div class="grow"><h1>Menü</h1><p>Satış fiyatı, reçeteden hesaplanan maliyet ve ürün başına kâr.</p></div>
+        <div class="grow"><h1>Menü</h1><p>${Auth.role === 'staff' ? 'Ürünler, satış fiyatları ve reçeteler.' : 'Satış fiyatı, reçeteden hesaplanan maliyet ve ürün başına kâr.'}</p></div>
         <button class="btn primary" data-act="new">+ Yeni ürün</button>
       </div>
       ${list.length ? Object.entries(groups).map(([g, ps]) => `
         <h3 class="grp">${esc(g)}</h3>
-        <table class="stack menu-t"><thead><tr><th>Ürün</th><th class="r">Fiyat</th><th class="r">Maliyet</th><th class="r">Kâr</th><th class="r">Marj</th><th></th></tr></thead><tbody>
+        <table class="stack menu-t"><thead><tr><th>Ürün</th><th class="r">Fiyat</th><th class="r cost">Maliyet</th><th class="r cost">Kâr</th><th class="r cost">Marj</th><th></th></tr></thead><tbody>
         ${ps.map(p => {
           const c = costOf(p), pr = +p.price || 0, noRec = !(p.recipe || []).length;
           return `<tr data-edit="${esc(p.id)}">
             <td><b>${esc(p.name)}</b>${(p.variants || []).length ? `<div class="small muted">${p.variants.map(v => esc(v.name) + ' ' + (v.priceDelta ? (v.priceDelta > 0 ? '+' : '') + tl(v.priceDelta) : '')).join(' · ')}</div>` : ''}</td>
             <td class="r money">${tl(pr)}</td>
-            <td class="r money">${noRec ? '<span class="muted">reçete yok</span>' : tl(c)}</td>
-            <td class="r money">${noRec ? '' : tl(pr - c)}</td>
-            <td class="r">${noRec || !pr ? '' : `<span class="marg ${(pr - c) / pr < .5 ? 'lo' : ''}">${pct((pr - c) / pr)}</span>`}</td>
+            <td class="r money cost">${noRec ? '<span class="muted">reçete yok</span>' : tl(c)}</td>
+            <td class="r money cost">${noRec ? '' : tl(pr - c)}</td>
+            <td class="r cost">${noRec || !pr ? '' : `<span class="marg ${(pr - c) / pr < .5 ? 'lo' : ''}">${pct((pr - c) / pr)}</span>`}</td>
             <td class="r"><button class="btn sm" data-edit="${esc(p.id)}">Düzenle</button></td></tr>`;
         }).join('')}</tbody></table>`).join('')
       : '<div class="empty">Henüz ürün yok. <b>+ Yeni ürün</b> ile başlayın; önce Stok bölümünden malzemeleri eklemek reçete girmeyi kolaylaştırır.</div>'}`;
@@ -92,7 +92,7 @@
         <div class="rlist">${d.recipe.map((r, i) => `<div class="rrow" data-r="${i}">
             <select aria-label="Malzeme">${ingOptions(r.ing)}</select>
             <input type="number" inputmode="decimal" min="0" step="any" value="${esc(r.qty || '')}" placeholder="Miktar" aria-label="Miktar">
-            <span class="r-unit muted"></span><span class="r-cost money muted"></span>
+            <span class="r-unit muted"></span><span class="r-cost money muted cost"></span>
             <button class="icon-btn" data-del-r="${i}" aria-label="Satırı sil">✕</button></div>`).join('')}</div>
         <div><button class="btn sm" data-add-r>+ Malzeme ekle</button>${ingredients().length ? '' : ' <span class="small muted">Önce <a href="#stok">Stok</a> bölümünden malzeme ekleyin.</span>'}</div>
         <div class="sub"><h3>Seçenekler</h3><p class="small muted">ör. "Laktozsuz": normal süt yerine laktozsuz süt, fiyat farkı +₺10. Ya da "Ekstra shot": 9 g kahve ekle.</p></div>
@@ -111,7 +111,7 @@
               <label class="f"><span>Miktar</span><input class="v-addq" type="number" inputmode="decimal" min="0" step="any" value="${esc(v.add.qty || '')}"></label>
             </div></div>`).join('')}
         <div><button class="btn sm" data-add-v>+ Seçenek ekle</button></div>
-        <div class="psum" id="p-sum"></div>
+        <div class="psum cost" id="p-sum"></div>
         <div class="sheet-foot">
           ${orig ? '<button class="btn danger" data-del style="margin-inline-end:auto">Ürünü sil</button>' : ''}
           <button class="btn" data-close>Vazgeç</button><button class="btn primary" data-save>Kaydet</button>
@@ -157,20 +157,20 @@
         <button class="btn primary" data-act="buy" ${list.length ? '' : 'disabled'}>Alım gir</button>
       </div>
       ${low.length ? `<div class="note warn"><b>Azalan stok:</b><span class="grow">${low.map(i => esc(i.name) + ' (' + stockText(i) + ')').join(', ')}</span><button class="btn sm" data-act="buy">Alım gir</button></div>` : ''}
-      ${list.length ? `<table class="stack"><thead><tr><th>Malzeme</th><th class="r">Eldeki stok</th><th class="r">Maliyet</th><th>Durum</th><th></th></tr></thead><tbody>
+      ${list.length ? `<table class="stack"><thead><tr><th>Malzeme</th><th class="r">Eldeki stok</th><th class="r cost">Maliyet</th><th>Durum</th><th></th></tr></thead><tbody>
         ${list.map(i => `<tr>
           <td><b>${esc(i.name)}</b><div class="small muted">${i.pack?.size ? `1 ${esc(i.pack.name || 'paket')} = ${qtyFmt(i.pack.size, i.unit)}` : esc(unitLabel(i.unit))}</div></td>
           <td class="r"><span class="num">${stockText(i)}</span>${i.pack?.size ? `<div class="small muted num">${qtyFmt(+i.stock || 0, i.unit)}</div>` : ''}</td>
-          <td class="r"><span class="money">${i.pack?.size ? tl((i.cost || 0) * i.pack.size) + ' / ' + esc(i.pack.name || 'paket') : tl(i.cost || 0) + ' / ' + unitLabel(i.unit)}</span>${i.pack?.size ? `<div class="small muted money">${costPerUnit(i)}</div>` : ''}</td>
+          <td class="r cost"><span class="money">${i.pack?.size ? tl((i.cost || 0) * i.pack.size) + ' / ' + esc(i.pack.name || 'paket') : tl(i.cost || 0) + ' / ' + unitLabel(i.unit)}</span>${i.pack?.size ? `<div class="small muted money">${costPerUnit(i)}</div>` : ''}</td>
           <td>${(+i.stock || 0) < 0 ? '<span class="badge low">Eksiye düştü</span>' : isLow(i) ? '<span class="badge low">Azaldı</span>' : '<span class="badge ok">Yeterli</span>'}</td>
           <td class="r"><button class="btn sm" data-ing="${esc(i.id)}">Düzenle</button></td></tr>`).join('')}
       </tbody></table>` : '<div class="empty">Henüz malzeme yok. <b>+ Yeni malzeme</b> ile süt, kahve çekirdeği, bardak gibi malzemeleri ekleyin.</div>'}
-      <div class="sub" style="margin-top:28px"><h2>Son alımlar</h2><p class="small muted">Son 60 gün</p></div>
+      <div class="owner-only"><div class="sub" style="margin-top:28px"><h2>Son alımlar</h2><p class="small muted">Son 60 gün</p></div>
       ${!recentLoaded ? '<p class="muted">Yükleniyor…</p>' : recent.length ? `<table class="stack"><thead><tr><th>Tarih</th><th>Alınanlar</th><th class="r">Tutar</th><th></th></tr></thead><tbody>
         ${recent.map(p => `<tr><td class="num">${new Date(p.ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
           <td>${(p.lines || []).map(l => `${num(l.packs)} ${esc(l.packName || 'paket')} ${esc(l.name)}`).join(', ')}</td>
           <td class="r money"><b>${tl(p.total)}</b></td><td class="r"><button class="btn sm ghost" data-delp="${esc(p.id)}">Sil</button></td></tr>`).join('')}
-      </tbody></table>` : '<div class="empty small">Bu dönemde alım yok.</div>'}`;
+      </tbody></table>` : '<div class="empty small">Bu dönemde alım yok.</div>'}</div>`;
     el.onclick = async e => {
       const a = e.target.closest('[data-act],[data-ing],[data-delp]'); if (!a) return;
       if (a.dataset.act === 'new-ing') editIng(null);
@@ -193,7 +193,7 @@
       <div class="row">
         <label class="f"><span>Paket adı</span><input id="i-pname" value="${esc(o?.pack?.name || '')}" placeholder="ör. kutu, paket, koli"></label>
         <label class="f"><span>1 paket kaç <span class="u"></span>?</span><input id="i-psize" type="number" inputmode="decimal" min="0" step="any" value="${esc(size)}" placeholder="ör. 1000"></label>
-        <label class="f"><span>Paket fiyatı (₺)</span><input id="i-pprice" type="number" inputmode="decimal" min="0" step="any" value="${o ? esc(Math.round((o.cost || 0) * (size || 1) * 100) / 100) : ''}"></label>
+        <label class="f cost"><span>Paket fiyatı (₺)</span><input id="i-pprice" type="number" inputmode="decimal" min="0" step="any" value="${o ? esc(Math.round((o.cost || 0) * (size || 1) * 100) / 100) : ''}"></label>
       </div>
       <div class="row">
         <label class="f"><span>Elde olan (<span class="pu">paket</span>)</span><input id="i-stock" type="number" inputmode="decimal" step="any" value="${o ? esc(Math.round((size ? (o.stock || 0) / size : o.stock || 0) * 100) / 100) : ''}" placeholder="0"></label>
@@ -235,11 +235,11 @@
         <div class="blist">${lines.map((l, i) => { const ing = S.ing.get(l.ing); return `<div class="brow" data-b="${i}">
             <label class="f"><span>Malzeme</span><select>${ingOptions(l.ing)}</select></label>
             <label class="f"><span>Adet (${esc(ing?.pack?.name || (ing ? unitLabel(ing.unit) : 'paket'))})</span><input class="b-packs" type="number" inputmode="decimal" min="0" step="any" value="${esc(l.packs)}" placeholder="ör. 12"></label>
-            <label class="f"><span>Birim fiyat (₺)</span><input class="b-price" type="number" inputmode="decimal" min="0" step="any" value="${esc(l.price)}"></label>
-            <div class="b-sum"><small>Tutar</small><b class="money">${tl(n(l.packs) * n(l.price))}</b></div>
+            <label class="f cost"><span>Birim fiyat (₺)</span><input class="b-price" type="number" inputmode="decimal" min="0" step="any" value="${esc(l.price)}"></label>
+            <div class="b-sum cost"><small>Tutar</small><b class="money">${tl(n(l.packs) * n(l.price))}</b></div>
             <button class="icon-btn" data-del="${i}" aria-label="Satırı sil" ${lines.length > 1 ? '' : 'disabled'}>✕</button></div>`; }).join('')}</div>
         <div><button class="btn sm" data-add>+ Satır ekle</button></div>
-        <div class="bill-total"><span>Toplam</span><b class="money" id="b-total">${tl(lines.reduce((a, l) => a + n(l.packs) * n(l.price), 0))}</b></div>
+        <div class="bill-total cost"><span>Toplam</span><b class="money" id="b-total">${tl(lines.reduce((a, l) => a + n(l.packs) * n(l.price), 0))}</b></div>
         <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" data-save>Kaydet</button></div>`;
     }
     const collect = () => {
@@ -265,14 +265,16 @@
         const touched = new Map();
         for (const l of ok) {
           const ing = touched.get(l.ing) || { ...S.ing.get(l.ing) };
-          const size = ing.pack?.size || 1, qty = n(l.packs) * size, unitPrice = n(l.price) / size;
+          const size = ing.pack?.size || 1, qty = n(l.packs) * size;
+          const unitPrice = n(l.price) ? n(l.price) / size : (ing.cost || 0);   // fiyat girilmediyse ortalama maliyet bozulmasın
           const have = Math.max(0, +ing.stock || 0);
           ing.cost = have + qty > 0 ? (have * (ing.cost || 0) + qty * unitPrice) / (have + qty) : unitPrice;   // ağırlıklı ortalama
           ing.stock = Math.round(((+ing.stock || 0) + qty) * 100) / 100;
           if (n(l.price)) ing.lastPackPrice = n(l.price);
           touched.set(l.ing, ing);
-          rec.lines.push({ ing: ing.id, name: ing.name, packName: ing.pack?.name || unitLabel(ing.unit), packs: n(l.packs), packPrice: n(l.price), qty, total: n(l.packs) * n(l.price) });
-          rec.total += n(l.packs) * n(l.price);
+          const lineTotal = Math.round(qty * unitPrice * 100) / 100;
+          rec.lines.push({ ing: ing.id, name: ing.name, packName: ing.pack?.name || unitLabel(ing.unit), packs: n(l.packs), packPrice: unitPrice * size, qty, total: lineTotal });
+          rec.total += lineTotal;
         }
         try { const saved = await Store.addDoc('purchases', rec); recent.unshift(saved); }
         catch (err) { console.error(err); t.disabled = false; return toast('Alım kaydedilemedi'); }
@@ -293,5 +295,5 @@
   }
 
   App.register('menu', { live: true, render: renderMenu });
-  App.register('stok', { live: true, enter: loadRecent, render: renderStock });
+  App.register('stok', { live: true, enter: () => { if (Auth.role !== 'staff') loadRecent(); }, render: renderStock });
 })();

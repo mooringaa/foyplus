@@ -3,6 +3,7 @@ window.App = (() => {
   const { S, on, esc } = Store;
   const views = {};           // name -> {render(el), live?:bool, enter?()}
   const ORDER = ['masalar', 'menu', 'stok', 'analiz', 'fisler', 'ayarlar'];
+  const OWNER_ONLY = ['analiz', 'fisler'];        // çalışan göremez: ciro, kâr, geçmiş fişler
   let current = null;
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -12,7 +13,8 @@ window.App = (() => {
 
   function route() {
     const h = location.hash.replace('#', '');
-    const name = ORDER.includes(h.split('-')[0]) ? h.split('-')[0] : 'masalar';
+    let name = ORDER.includes(h.split('-')[0]) ? h.split('-')[0] : 'masalar';
+    if (OWNER_ONLY.includes(name) && window.Auth?.role === 'staff') { name = 'masalar'; history.replaceState(null, '', '#masalar'); }
     const changed = name !== current; current = name;
     $$('#nav a').forEach(a => a.dataset.v === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     if (changed) { views[name]?.enter?.(); window.scrollTo(0, 0); }
@@ -98,5 +100,5 @@ window.App = (() => {
     }).catch(() => {});
   }
 
-  return { register, sheet, closeSheet, ask, render, $, $$, get current() { return current; } };
+  return { register, sheet, closeSheet, ask, render, route, $, $$, get current() { return current; } };
 })();
