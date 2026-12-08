@@ -127,7 +127,8 @@ window.Store = (() => {
   async function addDoc(col, data) {
     const id = data.id || uid(col[0]);
     const doc = { ...data, id };
-    await S.db.doc(`${col}/${id}`).set(JSON.parse(JSON.stringify(doc)));
+    const ref = S.db.doc(`${col}/${id}`), plain = JSON.parse(JSON.stringify(doc));
+    await (ref.create ? ref.create(plain) : ref.set(plain));
     return doc;
   }
   async function delDoc(col, id) { await S.db.doc(`${col}/${id}`).delete(); }

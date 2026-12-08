@@ -251,3 +251,24 @@ end $$;
 
 revoke all on function public.create_invite(uuid, text), public.revoke_invite(text), public.redeem_invite(text) from public, anon;
 grant execute on function public.create_invite(uuid, text), public.revoke_invite(text), public.redeem_invite(text) to authenticated;
+
+-- ============================================================
+-- Çalışan yetkileri: ciro ve para hareketleri yalnızca sahibe görünür
+-- orders (fişler / ciro), purchases (alımlar), expenses (giderler):
+--   çalışan YENİ kayıt ekleyebilir (hesap alma, mal kabul) ama mevcut kayıtları OKUYAMAZ, değiştiremez, silemez.
+--   sahip her şeyi yapar.
+do $$
+declare t text;
+begin
+  foreach t in array array['orders','purchases','expenses'] loop
+    execute format('drop policy if exists "isletme uyeleri" on public.%I', t);
+    execute format('drop policy if exists "sahip okur" on public.%I', t);
+    execute format('drop policy if exists "uyeler ekler" on public.%I', t);
+    execute format('drop policy if exists "sahip degistirir" on public.%I', t);
+    execute format('drop policy if exists "sahip siler" on public.%I', t);
+    execute format('create policy "sahip okur"       on public.%I for select to authenticated using (public.is_owner(business_id))', t);
+    execute format('create policy "uyeler ekler"     on public.%I for insert to authenticated with check (public.is_member(business_id))', t);
+    execute format('create policy "sahip degistirir" on public.%I for update to authenticated using (public.is_owner(business_id)) with check (public.is_owner(business_id))', t);
+    execute format('create policy "sahip siler"      on public.%I for delete to authenticated using (public.is_owner(business_id))', t);
+  end loop;
+end $$;

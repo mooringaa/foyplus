@@ -19,6 +19,11 @@ window.SupaDB = (sb, bid) => {
         const { error } = await sb.from(table).upsert({ business_id: bid, id, data, ts: typeof data?.ts === 'number' ? Math.round(data.ts) : null });
         if (error) fail(error, 'yazma');
       },
+      /* yalnızca yeni kayıt (fiş, alım, gider): çalışan bu tabloları okuyamadığı için upsert değil düz insert */
+      async create(data) {
+        const { error } = await sb.from(table).insert({ business_id: bid, id, data, ts: typeof data?.ts === 'number' ? Math.round(data.ts) : null });
+        if (error) fail(error, 'yazma');
+      },
       async delete() {
         const { error } = await sb.from(table).delete().eq('business_id', bid).eq('id', id);
         if (error) fail(error, 'silme');

@@ -26,12 +26,13 @@ window.DemoSupabase = () => {
       h.cb({ eventType, new: row ? clone(row) : {}, old: old ? clone(old) : {} });
     })), 10);
   }
+  const MONEY = ['orders', 'purchases', 'expenses'];   // çalışan ekler, okuyamaz (gerçek şemadaki RLS ile aynı)
   const memberOf = bid => T('members').some(m => m.business_id === bid && m.user_id === uidNow());
 
   function from(table) {
     const st = { f: [], op: 'select' };
     const isOwnerOf = bid => T('members').some(m => m.business_id === bid && m.user_id === uidNow() && m.role === 'owner');
-    const allowed = r => table === 'businesses' ? memberOf(r.id) : table === 'members' ? r.user_id === uidNow() || isOwnerOf(r.business_id) : table === 'invites' ? isOwnerOf(r.business_id) : !r.business_id || memberOf(r.business_id);
+    const allowed = r => MONEY.includes(table) ? isOwnerOf(r.business_id) : table === 'businesses' ? memberOf(r.id) : table === 'members' ? r.user_id === uidNow() || isOwnerOf(r.business_id) : table === 'invites' ? isOwnerOf(r.business_id) : !r.business_id || memberOf(r.business_id);
     const b = {
       select() { return b; },
       eq(c, v) { st.f.push(r => r[c] === v); return b; }, in(c, v) { st.f.push(r => v.includes(r[c])); return b; },
@@ -41,12 +42,20 @@ window.DemoSupabase = () => {
       maybeSingle() { st.single = true; return b; },
       upsert(row) { st.op = 'upsert'; st.row = row; return b; },
       update(patch) { st.op = 'update'; st.patch = patch; return b; },
+      insert(row) { st.op = 'insert'; st.row = row; return b; },
       delete() { st.op = 'delete'; return b; },
       then(res, rej) {
         return wait(40).then(() => {
           if (!uidNow()) return { data: null, error: { message: 'JWT expired', code: '401' } };
           const rows = T(table);
+          if (st.op === 'insert') {
+            const row = { ...clone(st.row), updated_at: new Date().toISOString(), updated_by: uidNow() };
+            if (row.business_id && !memberOf(row.business_id)) return { data: null, error: { message: 'new row violates row-level security policy', code: '42501' } };
+            if (rows.some(r => rowKey(r) === rowKey(row))) return { data: null, error: { message: 'duplicate key value violates unique constraint', code: '23505' } };
+            rows.push(row); persist(); fire(table, 'INSERT', row); return { data: null, error: null };
+          }
           if (st.op === 'upsert') {
+            if (MONEY.includes(table) && !isOwnerOf(st.row.business_id)) return { data: null, error: { message: 'new row violates row-level security policy', code: '42501' } };
             const row = { ...clone(st.row), updated_at: new Date().toISOString(), updated_by: uidNow() };
             if (row.business_id && !memberOf(row.business_id)) return { data: null, error: { message: 'new row violates row-level security policy', code: '42501' } };
             const i = rows.findIndex(r => rowKey(r) === rowKey(row));
