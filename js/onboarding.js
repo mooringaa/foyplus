@@ -1,0 +1,125 @@
+/* FöyPlus — kurulum sihirbazı (kayıttan sonra, işletmesi olmayan kullanıcıya)
+ * 1) İşletme adı  2) İşletme bilgileri (tür, şehir, ilçe, oturma alanı)  3) Masa sayısı  → create_business()
+ * Kişisel bilgi istenmez. Yarım kalan taslak bu tarayıcıda saklanır; sayfa yenilense de kaldığı yerden devam eder.
+ */
+window.Onboarding = (() => {
+  const TYPES = ['Kafe', 'Kahve dükkânı', 'Pastane', 'Restoran', 'Bar / pub', 'Çay bahçesi', 'Diğer'];
+  const AREAS = [{ k: 'ic', name: 'İç mekân', def: 8 }, { k: 'dis', name: 'Bahçe / teras', def: 6 }];
+  const CITIES = 'Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kilis,Kırıkkale,Kırklareli,Kırşehir,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Şanlıurfa,Siirt,Sinop,Sivas,Şırnak,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak'.split(',');
+  const STEPS = ['İşletme', 'Bilgiler', 'Masalar'];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function start({ sb, user, screen, done }) {
+    const KEY = 'foyplus-onb-' + user.id;
+    let d; try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
+    d ||= { step: 0, name: '', type: '', city: '', district: '', areas: { ic: true, dis: false }, counts: { ic: 8, dis: 6 } };
+    const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { } };
+    const drop = () => { try { localStorage.removeItem(KEY); } catch { } };
+    const chosen = () => AREAS.filter(a => d.areas[a.k]);
+    const total = () => chosen().reduce((s, a) => s + (d.counts[a.k] || 0), 0);
+
+    function frame(inner, { back = true, next = 'Devam', nextId = 'o-next' } = {}) {
+      return screen(`
+        <div class="steps" aria-label="Kurulum adımları">${STEPS.map((s, i) => `<span class="${i < d.step ? 'done' : i === d.step ? 'on' : ''}"><i>${i < d.step ? '✓' : i + 1}</i>${s}</span>`).join('')}</div>
+        <form class="auth-form" id="o-form" novalidate>
+          ${inner}
+          <p class="auth-err" id="o-err" role="alert"></p>
+          <div class="o-nav">${back ? '<button type="button" class="btn" id="o-back">Geri</button>' : '<span></span>'}<button class="btn primary big" type="submit" id="${nextId}">${next}</button></div>
+        </form>`, { wide: true });
+    }
+    const go = n => { d.step = n; keep(); render(); };
+
+    function render() {
+      if (d.step === 0) {
+        const c = frame(`
+          <h1>Hoş geldiniz! İşletmenizin adı ne?</h1>
+          <p class="muted">Adisyonlarda, raporlarda ve uygulamanın üst kısmında bu ad görünür. Sonradan değiştirebilirsiniz.</p>
+          <label class="f"><span>İşletme adı</span><input id="o-name" maxlength="80" autocomplete="organization" value="${esc(d.name)}" placeholder="ör. Föy Kahve"></label>`, { back: false });
+        const inp = c.querySelector('#o-name'); inp.focus();
+        inp.oninput = () => { d.name = inp.value; keep(); c.querySelector('#o-err').textContent = ''; };
+        c.querySelector('#o-form').onsubmit = e => { e.preventDefault(); if (!d.name.trim()) return c.querySelector('#o-err').textContent = 'İşletme adını girin.'; d.name = d.name.trim(); go(1); };
+      }
+
+      if (d.step === 1) {
+        const c = frame(`
+          <h1>Biraz da işletmenizi tanıyalım</h1>
+          <p class="muted">Kişisel bilgi istemiyoruz; bunlar menü ve raporları işletmenize göre hazırlamamıza yarar.</p>
+          <fieldset class="f"><legend>İşletme türü</legend><div class="chips wrap">${TYPES.map(t => `<button type="button" data-type="${esc(t)}" aria-pressed="${d.type === t}">${esc(t)}</button>`).join('')}</div></fieldset>
+          <div class="row">
+            <label class="f"><span>Şehir</span><input id="o-city" list="o-cities" value="${esc(d.city)}" placeholder="ör. Ankara" autocomplete="address-level1"><datalist id="o-cities">${CITIES.map(c => `<option value="${c}">`).join('')}</datalist></label>
+            <label class="f"><span>İlçe <small class="muted">(isteğe bağlı)</small></span><input id="o-district" maxlength="40" value="${esc(d.district)}" placeholder="ör. Çankaya" autocomplete="address-level2"></label>
+          </div>
+          <fieldset class="f"><legend>Oturma alanı <small class="muted">(birden fazla seçebilirsiniz)</small></legend><div class="chips wrap">${AREAS.map(a => `<button type="button" data-area="${a.k}" aria-pressed="${!!d.areas[a.k]}">${a.name}</button>`).join('')}</div></fieldset>`);
+        const q = s => c.querySelector(s), err = q('#o-err');
+        c.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { d.type = b.dataset.type; keep(); err.textContent = ''; c.querySelectorAll('[data-type]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+        c.querySelectorAll('[data-area]').forEach(b => b.onclick = () => { d.areas[b.dataset.area] = !d.areas[b.dataset.area]; keep(); err.textContent = ''; b.setAttribute('aria-pressed', !!d.areas[b.dataset.area]); });
+        q('#o-city').oninput = e => { d.city = e.target.value; keep(); err.textContent = ''; };
+        q('#o-district').oninput = e => { d.district = e.target.value; keep(); };
+        q('#o-back').onclick = () => go(0);
+        q('#o-form').onsubmit = e => {
+          e.preventDefault();
+          if (!d.type) return err.textContent = 'İşletme türünü seçin.';
+          if (!d.city.trim()) return err.textContent = 'Şehri girin.';
+          if (!chosen().length) return err.textContent = 'En az bir oturma alanı seçin.';
+          d.city = d.city.trim(); d.district = d.district.trim(); go(2);
+        };
+      }
+
+      if (d.step === 2) {
+        const c = frame(`
+          <h1>Kaç masanız var?</h1>
+          <p class="muted">Masalar ekranı bu sayıya göre hazırlanır. Masa eklemek ya da çıkarmak her zaman mümkün.</p>
+          <div class="steppers">${chosen().map(a => `
+            <div class="stepper" data-k="${a.k}">
+              <span class="st-l">${a.name}</span>
+              <div class="st-c"><button type="button" class="st-b" data-d="-1" aria-label="${a.name} masa azalt">−</button>
+                <input type="number" inputmode="numeric" min="0" max="200" value="${d.counts[a.k] ?? a.def}" aria-label="${a.name} masa sayısı">
+                <button type="button" class="st-b" data-d="1" aria-label="${a.name} masa artır">+</button></div>
+            </div>`).join('')}</div>
+          <div class="tpreview" id="o-prev" aria-hidden="true"></div>
+          <p class="o-total">Toplam <b id="o-total">${total()}</b> masa</p>`, { next: 'Kurulumu tamamla', nextId: 'o-finish' });
+        const q = s => c.querySelector(s), err = q('#o-err');
+        const paint = () => {
+          q('#o-total').textContent = total();
+          q('#o-prev').innerHTML = chosen().map(a => `<div><small>${a.name}</small><div class="dots">${Array.from({ length: Math.min(d.counts[a.k] || 0, 60) }, () => '<i></i>').join('')}${(d.counts[a.k] || 0) > 60 ? '<b>…</b>' : ''}</div></div>`).join('');
+        };
+        c.querySelectorAll('.stepper').forEach(s => {
+          const k = s.dataset.k, inp = s.querySelector('input');
+          const set = v => { d.counts[k] = Math.max(0, Math.min(200, Math.round(+v || 0))); inp.value = d.counts[k]; keep(); paint(); };
+          s.querySelectorAll('.st-b').forEach(b => b.onclick = () => set((d.counts[k] || 0) + +b.dataset.d));
+          inp.oninput = () => { d.counts[k] = Math.max(0, Math.min(200, Math.round(+inp.value || 0))); keep(); paint(); };
+          inp.onblur = () => set(inp.value);
+        });
+        paint();
+        q('#o-back').onclick = () => go(1);
+        q('#o-form').onsubmit = async e => {
+          e.preventDefault();
+          if (total() < 1) return err.textContent = 'En az 1 masa girin.';
+          const btn = q('#o-finish'); btn.disabled = true; btn.textContent = 'Kuruluyor…'; err.textContent = '';
+          const areas = chosen().map(a => ({ name: a.name, count: d.counts[a.k] || 0 })).filter(a => a.count > 0);
+          const { data: bid, error } = await sb.rpc('create_business', { p_name: d.name, p_type: d.type, p_city: d.city, p_district: d.district, p_areas: areas });
+          if (error) { btn.disabled = false; btn.textContent = 'Kurulumu tamamla'; return err.textContent = error.message || 'Kurulum tamamlanamadı.'; }
+          drop(); finished(bid, areas);
+        };
+      }
+    }
+
+    function finished(bid, areas) {
+      const c = screen(`
+        <div class="done-ic" aria-hidden="true">✓</div>
+        <h1>${esc(d.name)} hazır!</h1>
+        <dl class="o-sum">
+          <div><dt>Tür</dt><dd>${esc(d.type)}</dd></div>
+          <div><dt>Konum</dt><dd>${esc([d.district, d.city].filter(Boolean).join(', '))}</dd></div>
+          ${areas.map(a => `<div><dt>${esc(a.name)}</dt><dd>${a.count} masa</dd></div>`).join('')}
+        </dl>
+        <p class="muted">Sıradaki adım: Menü bölümünden ürünlerinizi, Stok bölümünden malzemelerinizi ekleyin.</p>
+        <button class="btn primary big" id="o-go">Masalara git</button>`, { wide: true });
+      c.querySelector('#o-go').onclick = () => { location.hash = '#masalar'; done(bid); };
+      c.querySelector('#o-go').focus();
+    }
+
+    render();
+  }
+  return { start };
+})();
