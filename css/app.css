@@ -436,3 +436,6 @@ fieldset.f legend{padding:0;margin-bottom:8px;font-size:14px;font-weight:600;col
 .inv-acts{display:flex;gap:6px}.inv-acts:empty{display:none}
 @media (max-width:640px){.inv{grid-template-columns:minmax(0,1fr) auto}.inv-code{grid-column:1}.inv-acts{grid-column:1/-1}}
 .inv-big{font:800 clamp(28px,7vw,40px)/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;text-align:center;background:var(--panel);border:2px dashed var(--line);border-radius:16px;padding:22px 10px;user-select:all}
+.code-in{font:700 24px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-align:center;text-transform:uppercase}
+.auth-out{text-align:center;margin-top:6px!important;border-top:1px solid var(--line);padding-top:12px}
+.inv.revoked .badge{background:var(--panel2);color:var(--muted)}

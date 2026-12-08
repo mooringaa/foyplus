@@ -37,8 +37,10 @@ window.Auth = (() => {
       <div class="auth-main"><div class="auth-card ${wide ? 'wide' : ''}">
         <div class="auth-brand mobile-only">${cup}<b>FöyPlus</b></div>
         ${sb?.demo ? '<p class="demo-flag">Prototip modu — veriler yalnızca bu tarayıcıda saklanır.</p>' : ''}
-        ${html}</div></div>`;
+        ${html}
+        ${user ? `<p class="auth-out small muted">${esc(user.email)} olarak giriş yapıldı · <button type="button" class="linkish" id="a-signout">Çıkış yap</button></p>` : ''}</div></div>`;
     document.getElementById('boot').hidden = true;
+    a.querySelector('#a-signout')?.addEventListener('click', () => sb.auth.signOut());
     return a.querySelector('.auth-card');
   }
   const hide = () => { el().hidden = true; el().innerHTML = ''; };
@@ -157,7 +159,7 @@ window.Auth = (() => {
     screen('<div class="boot" style="padding:30px 0"><div class="spin"></div><p>Hesabınız hazırlanıyor…</p></div>');
     const { data: mem, error } = await sb.from('members').select('business_id,role').eq('user_id', u.id);
     if (error) return screen(`<h1>Bağlantı sorunu</h1><p class="muted">${esc(tr(error))}</p><button class="btn primary" onclick="location.reload()">Tekrar dene</button>`);
-    if (!mem?.length) return Onboarding.start({ sb, user: u, screen, done: (bid, own) => { role = 'owner'; openBusiness(bid, own ? 'own' : 'sample'); } });
+    if (!mem?.length) return Onboarding.start({ sb, user: u, screen, done: (bid, own, r = 'owner') => { role = r; openBusiness(bid, r === 'staff' ? false : own ? 'own' : 'sample'); } });
     role = mem[0].role;
     openBusiness(mem[0].business_id, false);
   }

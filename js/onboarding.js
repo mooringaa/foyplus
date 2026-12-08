@@ -20,7 +20,7 @@ window.Onboarding = (() => {
   function start({ sb, user, screen, done }) {
     const KEY = 'foyplus-onb-' + user.id;
     let d; try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
-    d ||= { step: 0, name: '', type: '', city: '', district: '', areas: { ic: true, dis: false }, counts: { ic: 8, dis: 6 }, menu: '' };
+    d ||= { step: -1, name: '', type: '', city: '', district: '', areas: { ic: true, dis: false }, counts: { ic: 8, dis: 6 }, menu: '' };
     const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { } };
     const drop = () => { try { localStorage.removeItem(KEY); } catch { } };
     const chosen = () => AREAS.filter(a => d.areas[a.k]);
@@ -28,7 +28,7 @@ window.Onboarding = (() => {
 
     function frame(inner, { back = true, next = 'Devam', nextId = 'o-next' } = {}) {
       return screen(`
-        <div class="steps" aria-label="Kurulum adımları">${STEPS.map((s, i) => `<span class="${i < d.step ? 'done' : i === d.step ? 'on' : ''}"><i>${i < d.step ? '✓' : i + 1}</i>${s}</span>`).join('')}</div>
+        ${d.step < 0 ? '' : `<div class="steps" aria-label="Kurulum adımları">`}${d.step < 0 ? '' : STEPS.map((s, i) => `<span class="${i < d.step ? 'done' : i === d.step ? 'on' : ''}"><i>${i < d.step ? '✓' : i + 1}</i>${s}</span>`).join('') + '</div>'}
         <form class="auth-form" id="o-form" novalidate>
           ${inner}
           <p class="auth-err" id="o-err" role="alert"></p>
@@ -38,12 +38,67 @@ window.Onboarding = (() => {
     const go = n => { d.step = n; keep(); render(); };
 
     function render() {
+      /* giriş: işletme sahibi mi, davet kodu olan çalışan mı? */
+      if (d.step === -1) {
+        const c = screen(`
+          <h1>Hoş geldiniz!</h1>
+          <p class="muted">FöyPlus'u nasıl kullanacaksınız?</p>
+          <div class="mchoice">
+            <button type="button" class="mopt" data-path="owner">
+              <span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6v10H3z M9 20v-6h6v6"/></svg></span>
+              <b>İşletmemi kuracağım</b><span>Kafenizi, masalarınızı ve menünüzü birkaç adımda kurun.</span>
+            </button>
+            <button type="button" class="mopt" data-path="staff">
+              <span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M5 20a7 7 0 0 1 14 0 M19 4l2 2-2 2"/></svg></span>
+              <b>Davet kodum var</b><span>Bir işletmede çalışıyorsanız, işletme sahibinden aldığınız 10 haneli kodla katılın.</span>
+            </button>
+          </div>`, { wide: true });
+        c.querySelectorAll('[data-path]').forEach(b => b.onclick = () => go(b.dataset.path === 'owner' ? 0 : -2));
+        return;
+      }
+
+      /* çalışan: davet kodunu gir */
+      if (d.step === -2) {
+        const c = frame(`
+          <h1>Davet kodunuzu girin</h1>
+          <p class="muted">İşletme sahibinin Ayarlar → Çalışanlar bölümünden sizin için oluşturduğu kod. Tire ve büyük/küçük harf fark etmez.</p>
+          <label class="f"><span>Davet kodu</span><input id="o-code" class="code-in" maxlength="13" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX"></label>`, { next: 'İşletmeye katıl', nextId: 'o-join' });
+        const inp = c.querySelector('#o-code'), err = c.querySelector('#o-err');
+        inp.focus();
+        inp.oninput = () => {
+          const raw = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 10);
+          inp.value = raw.length > 5 ? raw.slice(0, 5) + '-' + raw.slice(5) : raw; err.textContent = '';
+        };
+        c.querySelector('#o-back').onclick = () => go(-1);
+        c.querySelector('#o-form').onsubmit = async e => {
+          e.preventDefault();
+          const code = inp.value.replace(/[^0-9A-Z]/g, '');
+          if (code.length !== 10) return err.textContent = 'Kod 10 karakter olmalı.';
+          const btn = c.querySelector('#o-join'); btn.disabled = true; btn.textContent = 'Kontrol ediliyor…';
+          const { data: bid, error } = await sb.rpc('redeem_invite', { p_code: code });
+          btn.disabled = false; btn.textContent = 'İşletmeye katıl';
+          if (error) return err.textContent = error.message || 'Katılınamadı.';
+          if (!bid) return err.textContent = 'Kod geçersiz, iptal edilmiş ya da daha önce kullanılmış. Kodu kontrol edin ya da işletme sahibinden yeni kod isteyin.';
+          drop();
+          const { data: b } = await sb.from('businesses').select('name').eq('id', bid).maybeSingle();
+          const s2 = screen(`
+            <div class="done-ic" aria-hidden="true">✓</div>
+            <h1>${esc(b?.name || 'İşletmeye')} katıldınız</h1>
+            <p class="muted">Artık bu işletmenin masalarına sipariş girebilir ve hesap alabilirsiniz.</p>
+            <button class="btn primary big" id="o-go">Masalara git</button>`, { wide: true });
+          s2.querySelector('#o-go').onclick = () => { location.hash = '#masalar'; done(bid, false, 'staff'); };
+          s2.querySelector('#o-go').focus();
+        };
+        return;
+      }
+
       if (d.step === 0) {
         const c = frame(`
           <h1>Hoş geldiniz! İşletmenizin adı ne?</h1>
           <p class="muted">Adisyonlarda, raporlarda ve uygulamanın üst kısmında bu ad görünür. Sonradan değiştirebilirsiniz.</p>
-          <label class="f"><span>İşletme adı</span><input id="o-name" maxlength="80" autocomplete="organization" value="${esc(d.name)}" placeholder="ör. Föy Kahve"></label>`, { back: false });
+          <label class="f"><span>İşletme adı</span><input id="o-name" maxlength="80" autocomplete="organization" value="${esc(d.name)}" placeholder="ör. Föy Kahve"></label>`);
         const inp = c.querySelector('#o-name'); inp.focus();
+        c.querySelector('#o-back').onclick = () => go(-1);
         inp.oninput = () => { d.name = inp.value; keep(); c.querySelector('#o-err').textContent = ''; };
         c.querySelector('#o-form').onsubmit = e => { e.preventDefault(); if (!d.name.trim()) return c.querySelector('#o-err').textContent = 'İşletme adını girin.'; d.name = firstUpper(d.name); go(1); };
       }
