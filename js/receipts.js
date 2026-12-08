@@ -5,11 +5,9 @@
   let sample = null, canImages = false, busy = false, savedCount = 0;
   const n = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : 0; };
 
-  async function initSample() {
-    try {
-      sample = await window.claude?.use?.('sample');
-      canImages = !!(sample && (await sample.limits())?.images);
-    } catch { sample = null; canImages = false; }
+  function initSample() {
+    sample = window.FoyAI || null;            // js/ai.js — Supabase Edge Function üzerinden Claude
+    canImages = !!sample;
     if (App.current === 'fisler') App.render(true);
   }
 
@@ -64,7 +62,7 @@ Kurallar:
         } catch (e) {
           console.error(e);
           j.status = 'error'; j.d = blank();
-          j.msg = e?.code === 'not_granted' ? 'Claude\'a erişim izni verilmedi. Fişi elle girebilirsiniz.' : e?.code === 'rate_limited' ? 'Çok fazla istek; biraz bekleyip "Tekrar oku"ya basın.' : 'Okuma sırasında hata oluştu.';
+          j.msg = e?.code === 'not_granted' ? 'Fiş okuma servisine erişilemedi. Fişi elle girebilirsiniz.' : e?.code === 'rate_limited' ? 'Çok fazla istek; biraz bekleyip "Tekrar oku"ya basın.' : 'Okuma sırasında hata oluştu.';
           if (e?.code === 'rate_limited' || e?.code === 'not_granted') { redraw(); break; }
         }
         redraw();
@@ -102,7 +100,7 @@ Kurallar:
         <input type="file" accept="image/*" multiple id="r-file" ${ai ? '' : 'disabled'}>
         <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6h20v36l-5-3-5 3-5-3-5 3z" /><path d="M19 16h10M19 22h10M19 28h6"/></svg>
         <b>${ai ? 'Fiş fotoğrafı çek ya da seç' : 'Fotoğraftan okuma şu an kullanılamıyor'}</b>
-        <span class="muted small">${ai ? 'Birden fazla fiş seçebilirsiniz. Claude okur, siz kontrol edip kaydedersiniz.' : 'Claude erişimi bu görünümde yok; fişleri "Elle gir" ile ekleyebilirsiniz.'}</span>
+        <span class="muted small">${ai ? 'Birden fazla fiş seçebilirsiniz. Claude okur, siz kontrol edip kaydedersiniz.' : 'Fiş okuma servisi kurulmamış (supabase/README.md). Fişleri "Elle gir" ile ekleyebilirsiniz.'}</span>
       </label>
       ${savedCount ? `<p class="small" style="margin:10px 0 0"><span class="badge ok">${savedCount} fiş kaydedildi</span> <a href="#analiz">Analizde gör →</a></p>` : ''}
       <div class="jobs">${jobs.filter(j => j.status !== 'saved').map(j => {
