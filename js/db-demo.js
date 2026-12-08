@@ -30,7 +30,8 @@ window.DemoSupabase = () => {
 
   function from(table) {
     const st = { f: [], op: 'select' };
-    const allowed = r => table === 'businesses' ? memberOf(r.id) : table === 'members' ? r.user_id === uidNow() : !r.business_id || memberOf(r.business_id);
+    const isOwnerOf = bid => T('members').some(m => m.business_id === bid && m.user_id === uidNow() && m.role === 'owner');
+    const allowed = r => table === 'businesses' ? memberOf(r.id) : table === 'members' ? r.user_id === uidNow() || isOwnerOf(r.business_id) : table === 'invites' ? isOwnerOf(r.business_id) : !r.business_id || memberOf(r.business_id);
     const b = {
       select() { return b; },
       eq(c, v) { st.f.push(r => r[c] === v); return b; }, in(c, v) { st.f.push(r => v.includes(r[c])); return b; },
@@ -119,6 +120,31 @@ window.DemoSupabase = () => {
       if (!['SİL', 'SIL'].includes(String(args.p_confirm || '').trim().toLocaleUpperCase('tr-TR'))) return { data: null, error: { message: 'Onay için SİL yazın' } };
       T('members').filter(m => m.user_id === uid && m.role === 'owner').map(m => m.business_id).forEach(wipe);
       mem.users = mem.users.filter(u => u.id !== uid); mem.session = null; persist(); return { data: null, error: null };
+    }
+    const ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    if (name === 'create_invite') {
+      if (!own(args.p_business)) return { data: null, error: { message: 'Davet kodunu yalnızca işletme sahibi üretebilir' } };
+      if (!String(args.p_label || '').trim()) return { data: null, error: { message: 'Çalışanın adını girin' } };
+      let c; do { c = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => ABC[b % 32]).join(''); } while (T('invites').some(i => i.code === c));
+      T('invites').push({ code: c, business_id: args.p_business, label: String(args.p_label).trim(), created_by: uid, created_at: new Date().toISOString(), used_by: null, used_email: null, used_at: null, revoked_at: null });
+      persist(); return { data: c, error: null };
+    }
+    if (name === 'revoke_invite') {
+      const i = T('invites').find(x => x.code === args.p_code);
+      if (!i || !own(i.business_id)) return { data: null, error: { message: 'Davet bulunamadı' } };
+      if (!i.used_at && !i.revoked_at) i.revoked_at = new Date().toISOString();
+      persist(); return { data: null, error: null };
+    }
+    if (name === 'redeem_invite') {
+      const tries = (mem.tries ||= {}); const now = Date.now(); tries[uid] = (tries[uid] || []).filter(t => now - t < 3600e3);
+      if (tries[uid].length >= 10) return { data: null, error: { message: 'Çok fazla hatalı deneme. Bir saat sonra tekrar deneyin' } };
+      const c = String(args.p_code || '').replace(/[^0-9a-z]/gi, '').toUpperCase();
+      const i = T('invites').find(x => x.code === c);
+      if (!i || i.used_at || i.revoked_at) { tries[uid].push(now); persist(); return { data: null, error: null }; }
+      if (T('members').some(m => m.business_id === i.business_id && m.user_id === uid)) return { data: null, error: { message: 'Bu işletmeye zaten katıldınız' } };
+      T('members').push({ business_id: i.business_id, user_id: uid, role: 'staff' });
+      Object.assign(i, { used_by: uid, used_email: load().session.user.email, used_at: new Date().toISOString() });
+      persist(); return { data: i.business_id, error: null };
     }
     if (name !== 'create_business') return { data: null, error: { message: 'bilinmeyen fonksiyon' } };
     const nm = String(args.p_name || '').trim(); if (!nm) return { data: null, error: { message: 'İşletme adı gerekli' } };

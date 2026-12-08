@@ -156,3 +156,98 @@ begin
 end $$;
 revoke all on function public.delete_account(text) from public, anon;
 grant execute on function public.delete_account(text) to authenticated;
+
+-- ============================================================
+-- Çalışan davet kodları
+-- Sahip, her çalışan için ayrı bir kod üretir (Ayarlar → Çalışanlar).
+-- Kod: 10 karakter (karışmayan harf ve rakamlar, ör. K7MP3-QX9TD). Tek kullanımlıktır ve o çalışana aittir.
+-- Kodlar hiçbir zaman silinmez (iptal edilen ve kullanılan da saklanır); birincil anahtar olduğu için
+-- aynı kod bir daha asla üretilemez.
+create table if not exists public.invites (
+  code        text primary key check (code ~ '^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$'),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  label       text not null check (length(trim(label)) between 1 and 60),   -- çalışanın adı
+  created_by  uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at  timestamptz not null default now(),
+  used_by     uuid references auth.users(id) on delete set null,
+  used_email  text,
+  used_at     timestamptz,
+  revoked_at  timestamptz
+);
+create index if not exists invites_business_idx on public.invites (business_id);
+alter table public.invites enable row level security;
+drop policy if exists "sahip davetleri gorur" on public.invites;
+create policy "sahip davetleri gorur" on public.invites for select to authenticated using (public.is_owner(business_id));
+revoke all on public.invites from anon, authenticated;
+grant select on public.invites to authenticated;
+-- Kod üretme, iptal ve kullanma yalnızca aşağıdaki fonksiyonlarla yapılır.
+
+-- Kaba kuvvetle kod denemeye karşı: kullanıcı başına saatte 10 hatalı deneme
+create table if not exists public.invite_attempts (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  at      timestamptz not null default now()
+);
+create index if not exists invite_attempts_idx on public.invite_attempts (user_id, at);
+alter table public.invite_attempts enable row level security;
+revoke all on public.invite_attempts from anon, authenticated;
+
+-- Kod üret (yalnızca sahip). Kod veritabanında hiç kullanılmamış olana kadar yeniden üretilir.
+create or replace function public.create_invite(p_business uuid, p_label text)
+returns text language plpgsql security definer set search_path = public as $$
+declare abc constant text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; c text; i int; tries int := 0;
+begin
+  if auth.uid() is null then raise exception 'Giriş gerekli'; end if;
+  if not public.is_owner(p_business) then raise exception 'Davet kodunu yalnızca işletme sahibi üretebilir'; end if;
+  if coalesce(trim(p_label), '') = '' then raise exception 'Çalışanın adını girin'; end if;
+  if (select count(*) from invites where business_id = p_business and used_at is null and revoked_at is null) >= 20 then
+    raise exception 'Bekleyen en fazla 20 davet olabilir; kullanılmayanları iptal edin';
+  end if;
+  loop
+    c := '';
+    for i in 1..10 loop
+      c := c || substr(abc, 1 + (get_byte(gen_random_bytes(1), 0) % 32), 1);
+    end loop;
+    exit when not exists (select 1 from invites where code = c);
+    tries := tries + 1;
+    if tries > 20 then raise exception 'Kod üretilemedi, tekrar deneyin'; end if;
+  end loop;
+  insert into invites (code, business_id, label) values (c, p_business, trim(p_label));
+  return c;
+end $$;
+
+-- Kodu iptal et (yalnızca sahip, kullanılmamış kodlar). Kod silinmez, bir daha kullanılamaz.
+create or replace function public.revoke_invite(p_code text)
+returns void language plpgsql security definer set search_path = public as $$
+declare b uuid;
+begin
+  select business_id into b from invites where code = p_code;
+  if b is null or not public.is_owner(b) then raise exception 'Davet bulunamadı'; end if;
+  update invites set revoked_at = now() where code = p_code and used_at is null and revoked_at is null;
+end $$;
+
+-- Kodu kullan (çalışan). Kullanıcıyı işletmeye "staff" olarak ekler, kodu kapatır, işletme kimliğini döndürür.
+-- Geçersiz kodda hata fırlatmak yerine null döner: hata, deneme kaydını da geri alırdı (sınır işlemezdi).
+create or replace function public.redeem_invite(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare inv invites%rowtype; c text;
+begin
+  if auth.uid() is null then raise exception 'Giriş gerekli'; end if;
+  if (select count(*) from invite_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Çok fazla hatalı deneme. Bir saat sonra tekrar deneyin';
+  end if;
+  c := upper(regexp_replace(coalesce(p_code, ''), '[^0-9A-Za-z]', '', 'g'));
+  select * into inv from invites where code = c for update;
+  if not found or inv.revoked_at is not null or inv.used_at is not null then
+    insert into invite_attempts (user_id) values (auth.uid());
+    return null;
+  end if;
+  if exists (select 1 from members where business_id = inv.business_id and user_id = auth.uid()) then
+    raise exception 'Bu işletmeye zaten katıldınız';
+  end if;
+  insert into members (business_id, user_id, role) values (inv.business_id, auth.uid(), 'staff');
+  update invites set used_by = auth.uid(), used_email = auth.jwt() ->> 'email', used_at = now() where code = c;
+  return inv.business_id;
+end $$;
+
+revoke all on function public.create_invite(uuid, text), public.revoke_invite(text), public.redeem_invite(text) from public, anon;
+grant execute on function public.create_invite(uuid, text), public.revoke_invite(text), public.redeem_invite(text) to authenticated;
