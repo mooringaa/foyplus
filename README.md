@@ -20,17 +20,35 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
   `yeni maliyet = (eldeki stok × eski maliyet + alınan miktar × alış birim fiyatı) / toplam stok`
 - Fişten aktarılan geçmiş siparişler stoğu etkilemez; maliyetleri aktarım anındaki reçete maliyetinden hesaplanır.
 
+## Kurulum
+
+1. **Veritabanı:** `supabase/README.md` adımları — proje aç, `schema.sql`'i çalıştır, (varsa) `seed.sql` ile mevcut menüyü aktar, kullanıcıyı panelden ekle.
+2. **Ayar:** `js/config.js` → Supabase Project URL + anon key.
+3. **Yayın:** GitHub → repo **Settings → Pages → Source: Deploy from a branch → main / (root)**.
+   Adres: `https://<kullanıcı>.github.io/foyplus/`
+4. **Cihazlara kur:**
+   - Android (Chrome): adresi aç → ⋮ → **Ana ekrana ekle / Uygulamayı yükle**
+   - Mac (Safari): **Dosya → Dock'a Ekle** · Chrome: ⋮ → **Yayınla, kaydet ve paylaş → Sayfayı uygulama olarak yükle**
+
 ## Teknik
 
 - Tek sayfa, derleme adımı yok: `index.html`, `css/app.css`, `js/*.js`
-- Veriler Claude artifact veritabanında (`db` yeteneği) — cihazlar arası anlık senkron
-- Fiş okuma: `sample` yeteneği (görsel destekli)
+- Veritabanı ve giriş: **Supabase** (PostgreSQL + Auth). Şifreler bcrypt ile hash'lenir, kayıt olma kapalı, tüm tablolarda Row Level Security.
+- Telefon ↔ bilgisayar canlı senkron: Supabase Realtime
+- Fiş okuma: Supabase Edge Function → Claude API (anahtar sunucuda)
+- Yüklenebilir web uygulaması (manifest + simgeler)
 
 | Dosya | İçerik |
 |---|---|
+| `js/config.js` | Supabase adresi ve anon key |
+| `js/auth.js` | Giriş, çıkış, şifre sıfırlama |
+| `js/db-supabase.js` | Belge arayüzünü Supabase tablolarına bağlayan adaptör |
 | `js/store.js` | Veri katmanı: dinleyiciler, yazma kuyruğu, reçete/maliyet hesapları |
 | `js/app.js` | Kabuk: yönlendirme, alt sayfalar, onay penceresi |
 | `js/tables.js` | Masalar ve sipariş ekranı |
 | `js/stock.js` | Menü, reçeteler, malzemeler ve alımlar |
 | `js/analytics.js` | Analiz ve giderler |
-| `js/receipts.js` | Fiş fotoğrafından içe aktarma |
+| `js/receipts.js`, `js/ai.js` | Fiş fotoğrafından içe aktarma |
+| `supabase/schema.sql` | Tablolar, güvenlik kuralları, realtime |
+| `supabase/seed.sql` | Claude sürümünden taşınan menü, malzemeler, açık masa |
+| `supabase/functions/read-receipt` | Fiş okuma sunucu fonksiyonu |
