@@ -1,0 +1,118 @@
+/* FöyPlus — prototip modu
+ * config.js'de Supabase adresi yokken uygulamanın tamamını denemek için tarayıcı içi sahte sunucu.
+ * Supabase istemcisinin uygulamada kullanılan kısmını taklit eder: kayıt/giriş, tablolar, create_business, canlı kanal.
+ * Veriler yalnızca bu tarayıcıda durur (localStorage); şifreler SHA-256 ile hash'lenerek saklanır.
+ * GERÇEK KULLANIM İÇİN DEĞİLDİR — Supabase kurulunca otomatik olarak devre dışı kalır.
+ */
+window.DemoSupabase = () => {
+  const KEY = 'foyplus-demo-v1';
+  let mem = null;
+  const load = () => { if (mem) return mem; try { mem = JSON.parse(localStorage.getItem(KEY)) || null; } catch { mem = null; } return (mem ||= { users: [], session: null, t: {} }); };
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* bellekte devam */ } };
+  const T = n => (load().t[n] ||= []);
+  const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now().toString(16) + Math.random().toString(16).slice(2);
+  const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch { return 'plain:' + s; } };
+  const wait = (ms = 120) => new Promise(r => setTimeout(r, ms));
+  const clone = v => JSON.parse(JSON.stringify(v));
+  const rowKey = r => (r.business_id ? r.business_id + '|' : '') + (r.id ?? r.user_id);
+  const listeners = new Set(), chans = new Set();
+  const uidNow = () => load().session?.user?.id;
+
+  function fire(table, eventType, row, old) {
+    setTimeout(() => chans.forEach(c => c.h.forEach(h => {
+      if (h.o.table !== table) return;
+      const [col, val] = (h.o.filter || '').split('=eq.');
+      const r = row || old; if (col && String(r[col]) !== val) return;
+      h.cb({ eventType, new: row ? clone(row) : {}, old: old ? clone(old) : {} });
+    })), 10);
+  }
+  const memberOf = bid => T('members').some(m => m.business_id === bid && m.user_id === uidNow());
+
+  function from(table) {
+    const st = { f: [], op: 'select' };
+    const allowed = r => table === 'businesses' ? memberOf(r.id) : table === 'members' ? r.user_id === uidNow() : !r.business_id || memberOf(r.business_id);
+    const b = {
+      select() { return b; },
+      eq(c, v) { st.f.push(r => r[c] === v); return b; }, in(c, v) { st.f.push(r => v.includes(r[c])); return b; },
+      gte(c, v) { st.f.push(r => r[c] >= v); return b; }, lt(c, v) { st.f.push(r => r[c] < v); return b; },
+      gt(c, v) { st.f.push(r => r[c] > v); return b; }, lte(c, v) { st.f.push(r => r[c] <= v); return b; },
+      order() { return b; }, range(a, z) { st.range = [a, z]; return b; }, limit(n) { st.range = [0, n - 1]; return b; },
+      maybeSingle() { st.single = true; return b; },
+      upsert(row) { st.op = 'upsert'; st.row = row; return b; },
+      delete() { st.op = 'delete'; return b; },
+      then(res, rej) {
+        return wait(40).then(() => {
+          if (!uidNow()) return { data: null, error: { message: 'JWT expired', code: '401' } };
+          const rows = T(table);
+          if (st.op === 'upsert') {
+            const row = { ...clone(st.row), updated_at: new Date().toISOString(), updated_by: uidNow() };
+            if (row.business_id && !memberOf(row.business_id)) return { data: null, error: { message: 'new row violates row-level security policy', code: '42501' } };
+            const i = rows.findIndex(r => rowKey(r) === rowKey(row));
+            if (i >= 0) rows[i] = row; else rows.push(row);
+            persist(); fire(table, i >= 0 ? 'UPDATE' : 'INSERT', row); return { data: null, error: null };
+          }
+          let hit = rows.filter(r => allowed(r) && st.f.every(f => f(r)));
+          if (st.op === 'delete') {
+            hit.forEach(r => { rows.splice(rows.indexOf(r), 1); fire(table, 'DELETE', null, r); });
+            persist(); return { data: null, error: null };
+          }
+          hit = hit.map(clone);
+          if (st.single) return { data: hit[0] || null, error: null };
+          if (st.range) hit = hit.slice(st.range[0], st.range[1] + 1);
+          return { data: hit, error: null };
+        }).then(res, rej);
+      },
+    };
+    return b;
+  }
+
+  const emitAuth = (ev, s) => setTimeout(() => listeners.forEach(cb => cb(ev, s)), 0);
+  const auth = {
+    onAuthStateChange(cb) { listeners.add(cb); setTimeout(() => cb('INITIAL_SESSION', load().session), 0); return { data: { subscription: { unsubscribe: () => listeners.delete(cb) } } }; },
+    async signUp({ email, password }) {
+      await wait(300);
+      email = String(email).toLowerCase();
+      if (load().users.some(u => u.email === email)) return { data: {}, error: { message: 'User already registered' } };
+      if (String(password).length < 8) return { data: {}, error: { message: 'Password should be at least 8 characters' } };
+      const user = { id: uuid(), email, created_at: new Date().toISOString() };
+      load().users.push({ ...user, pw: await hash(email + ':' + password) });
+      mem.session = { user }; persist(); emitAuth('SIGNED_IN', mem.session);
+      return { data: { user, session: mem.session }, error: null };
+    },
+    async signInWithPassword({ email, password }) {
+      await wait(300);
+      email = String(email).toLowerCase();
+      const u = load().users.find(u => u.email === email);
+      if (!u || u.pw !== await hash(email + ':' + password)) return { error: { message: 'Invalid login credentials' } };
+      mem.session = { user: { id: u.id, email: u.email } }; persist(); emitAuth('SIGNED_IN', mem.session);
+      return { error: null };
+    },
+    async signOut() { load().session = null; persist(); emitAuth('SIGNED_OUT', null); return { error: null }; },
+    async resetPasswordForEmail() { await wait(); return { error: { message: 'Prototip modunda e-posta gönderilmez.' } }; },
+    async updateUser() { return { error: null }; },
+    async getUser() { return { data: { user: load().session?.user || null } }; },
+  };
+
+  async function rpc(name, args) {
+    await wait(250);
+    if (name !== 'create_business') return { data: null, error: { message: 'bilinmeyen fonksiyon' } };
+    const uid = uidNow(); if (!uid) return { data: null, error: { message: 'Giriş gerekli' } };
+    const nm = String(args.p_name || '').trim(); if (!nm) return { data: null, error: { message: 'İşletme adı gerekli' } };
+    const total = (args.p_areas || []).reduce((a, x) => a + Math.max(0, Math.min(200, x.count | 0)), 0);
+    if (total < 1) return { data: null, error: { message: 'En az 1 masa gerekli' } };
+    const id = uuid();
+    T('businesses').push({ id, name: nm, type: args.p_type || null, city: args.p_city || null, district: args.p_district || null, created_by: uid, created_at: new Date().toISOString() });
+    T('members').push({ business_id: id, user_id: uid, role: 'owner' });
+    T('settings').push({ business_id: id, id: 'main', data: { id: 'main', tableCount: total, areas: args.p_areas, businessName: nm }, ts: null });
+    persist();
+    return { data: id, error: null };
+  }
+
+  return {
+    demo: true, auth, from, rpc,
+    channel() { const c = { h: [], on(_t, o, cb) { c.h.push({ o, cb }); return c; }, subscribe(s) { chans.add(c); setTimeout(() => s?.('SUBSCRIBED'), 0); return c; } }; return c; },
+    removeChannel(c) { chans.delete(c); },
+    functions: { async invoke() { return { data: null, error: Object.assign(new Error('Prototip modunda fiş okuma yok'), { context: { status: 404 } }) }; } },
+    reset() { mem = { users: [], session: null, t: {} }; persist(); location.reload(); },
+  };
+};
