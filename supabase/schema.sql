@@ -17,7 +17,7 @@ create table if not exists public.businesses (
   type        text,
   city        text,
   district    text,
-  created_by  uuid not null default auth.uid() references auth.users(id) on delete set null,
+  created_by  uuid default auth.uid() references auth.users(id) on delete set null,
   created_at  timestamptz not null default now()
 );
 
