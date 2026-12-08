@@ -16,7 +16,7 @@
     el.innerHTML = `
       <div class="view-head"><div class="grow"><h1>Ayarlar</h1><p>${esc(u.email || '')} · ${esc(b.name || '')} · ${isOwner() ? 'Sahip' : 'Çalışan'}</p></div></div>
       <nav class="chips set-nav" aria-label="Ayar bölümleri">
-        <a href="#s-gorunum">Görünüm</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a><a href="#s-hesap">Hesap</a><a href="#s-veri">Verilerim</a>${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
+        <a href="#s-gorunum">Görünüm</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a>${isOwner() ? '<a href="#s-calisan">Çalışanlar</a>' : ''}<a href="#s-hesap">Hesap</a><a href="#s-veri">Verilerim</a>${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
       </nav>
 
       <section class="set" id="s-gorunum">
@@ -56,6 +56,13 @@
         <div class="set-actions"><button class="btn" data-act="areas">Masaları düzenle</button></div>
       </section>
 
+      ${isOwner() ? `
+      <section class="set" id="s-calisan">
+        <div class="set-h"><h2>Çalışanlar</h2><p>Her çalışan için ayrı bir davet kodu oluşturun. Kod tek kullanımlıktır ve yalnızca o çalışana aittir; çalışan kayıt olurken bu kodu girer.</p></div>
+        <div id="inv-list" class="inv-list"><p class="muted small">Yükleniyor…</p></div>
+        <div class="set-actions"><button class="btn primary" data-act="invite">Davet kodu oluştur</button></div>
+      </section>` : ''}
+
       <section class="set" id="s-hesap">
         <div class="set-h"><h2>Hesap</h2><p>Giriş e-postası: <b>${esc(u.email || '')}</b></p></div>
         <form class="set-form" id="f-pass" novalidate>
@@ -88,6 +95,60 @@
         <div class="dz"><div><b>Hesabı sil</b><p class="small muted">Hesabınız ve sahibi olduğunuz tüm işletmeler kalıcı olarak silinir.</p></div><button class="btn danger" data-act="del-acc">Hesabı sil</button></div>
       </section>` : ''}`;
     bind(el);
+    if (isOwner()) loadInvites();
+  }
+
+  /* ---------- çalışan davet kodları ---------- */
+  const fmt = c => c.slice(0, 5) + '-' + c.slice(5);
+  const when = t => t ? new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  async function loadInvites() {
+    const box = document.getElementById('inv-list'); if (!box) return;
+    const { data, error } = await sb().from('invites').select('code,label,created_at,used_email,used_at,revoked_at').eq('business_id', Auth.business.id).order('created_at', { ascending: false });
+    if (error) { box.innerHTML = `<p class="auth-err">Davetler okunamadı: ${esc(err(error))}</p>`; return; }
+    const list = (data || []).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    box.innerHTML = list.length ? list.map(i => {
+      const st = i.used_at ? 'used' : i.revoked_at ? 'revoked' : 'wait';
+      return `<div class="inv ${st}">
+        <div class="inv-who"><b>${esc(i.label)}</b><small>${st === 'used' ? `${esc(i.used_email || '')} · ${when(i.used_at)} katıldı` : st === 'revoked' ? `${when(i.revoked_at)} iptal edildi` : `${when(i.created_at)} oluşturuldu`}</small></div>
+        <code class="inv-code">${esc(fmt(i.code))}</code>
+        <span class="badge ${st === 'used' ? 'ok' : st === 'wait' ? 'wait' : ''}">${st === 'used' ? 'Katıldı' : st === 'wait' ? 'Bekliyor' : 'İptal'}</span>
+        <span class="inv-acts">${st === 'wait' ? `<button class="btn sm" data-copy="${esc(i.code)}">Kopyala</button><button class="btn sm ghost danger" data-revoke="${esc(i.code)}" data-label="${esc(i.label)}">İptal et</button>` : ''}</span>
+      </div>`;
+    }).join('') : '<div class="empty small">Henüz davet yok.</div>';
+  }
+
+  function newInvite() {
+    const b = App.sheet('Davet kodu oluştur', `
+      <label class="f"><span>Çalışanın adı</span><input id="inv-name" maxlength="60" placeholder="ör. Ahmet" autocomplete="off"></label>
+      <p class="small muted" style="margin:0">Ad, kodu kimin kullandığını takip etmeniz içindir. Kod yalnızca bir kez kullanılabilir.</p>
+      <p class="auth-err" id="inv-err" role="alert"></p>
+      <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="inv-go">Kodu oluştur</button></div>`);
+    const go = b.querySelector('#inv-go'), inp = b.querySelector('#inv-name');
+    inp.onkeydown = e => { if (e.key === 'Enter') go.click(); };
+    go.onclick = async () => {
+      const label = Onboarding.firstUpper(inp.value);
+      if (!label) return b.querySelector('#inv-err').textContent = 'Çalışanın adını girin.';
+      go.disabled = true; go.textContent = 'Oluşturuluyor…';
+      const { data: code, error } = await sb().rpc('create_invite', { p_business: Auth.business.id, p_label: label });
+      if (error || !code) { go.disabled = false; go.textContent = 'Kodu oluştur'; return b.querySelector('#inv-err').textContent = err(error); }
+      b.innerHTML = `
+        <p style="margin:0"><b>${esc(label)}</b> için davet kodu:</p>
+        <div class="inv-big" aria-label="Davet kodu">${esc(fmt(code))}</div>
+        <p class="small muted" style="margin:0">Bu kodu yalnızca bu çalışana verin. Çalışan FöyPlus'ta kayıt olduktan sonra "Davet kodum var" seçeneğine bu kodu girerek işletmenize katılır. Kod tek kullanımlıktır.</p>
+        <div class="sheet-foot"><button class="btn" id="inv-copy">Kodu kopyala</button><button class="btn primary" data-close>Tamam</button></div>`;
+      b.querySelector('#inv-copy').onclick = () => copy(code);
+      loadInvites();
+    };
+  }
+  async function copy(code) {
+    try { await navigator.clipboard.writeText(fmt(code)); toast('Kod kopyalandı: ' + fmt(code)); }
+    catch { toast('Kopyalanamadı; kodu elle yazın: ' + fmt(code)); }
+  }
+  async function revoke(code, label) {
+    if (!await App.ask('Davet iptal edilsin mi?', `${label} için oluşturulan ${fmt(code)} kodu bir daha kullanılamaz.`, 'İptal et', true)) return;
+    const { error } = await sb().rpc('revoke_invite', { p_code: code });
+    if (error) return toast('İptal edilemedi: ' + err(error));
+    toast('Davet iptal edildi'); loadInvites();
   }
 
   function bind(el) {
@@ -125,9 +186,12 @@
     };
 
     el.onclick = e => {
+      const cp = e.target.closest('[data-copy]'); if (cp) return copy(cp.dataset.copy);
+      const rv = e.target.closest('[data-revoke]'); if (rv) return revoke(rv.dataset.revoke, rv.dataset.label);
       const a = e.target.closest('[data-act]'); if (!a) return;
       ({ 'theme-auto': async () => { await Theme.set(null); App.render(true); toast('Cihaz ayarı izleniyor'); },
         areas: () => Tables.editAreas(),
+        invite: () => newInvite(),
         logout: () => Auth.logout(),
         'export-json': () => exportJson(a),
         'export-csv': () => exportCsv(a),

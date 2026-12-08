@@ -428,3 +428,11 @@ fieldset.f legend{padding:0;margin-bottom:8px;font-size:14px;font-weight:600;col
 .dz{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;border:1px solid var(--coral-soft);background:color-mix(in srgb,var(--coral-soft) 45%,transparent);border-radius:14px;padding:14px 16px}
 .dz p{margin:2px 0 0}
 #gear{text-decoration:none;display:inline-grid;place-items:center}
+.inv-list{display:grid;gap:8px;max-width:820px}
+.inv{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:12px;align-items:center;background:var(--panel);border-radius:14px;padding:12px 14px}
+.inv-who{display:grid}.inv-who small{color:var(--muted);font-size:13px}
+.inv-code{font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;background:var(--bg);padding:6px 10px;border-radius:8px;white-space:nowrap}
+.inv.revoked .inv-code,.inv.used .inv-code{opacity:.5;text-decoration:line-through}
+.inv-acts{display:flex;gap:6px}.inv-acts:empty{display:none}
+@media (max-width:640px){.inv{grid-template-columns:minmax(0,1fr) auto}.inv-code{grid-column:1}.inv-acts{grid-column:1/-1}}
+.inv-big{font:800 clamp(28px,7vw,40px)/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;text-align:center;background:var(--panel);border:2px dashed var(--line);border-radius:16px;padding:22px 10px;user-select:all}
