@@ -8,6 +8,13 @@ window.Onboarding = (() => {
   const AREAS = [{ k: 'ic', name: 'İç mekân', def: 8 }, { k: 'dis', name: 'Bahçe / teras', def: 6 }];
   const CITIES = 'Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kilis,Kırıkkale,Kırklareli,Kırşehir,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Şanlıurfa,Siirt,Sinop,Sivas,Şırnak,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak'.split(',');
   const STEPS = ['İşletme', 'Bilgiler', 'Masalar', 'Menü'];
+  /* Türkçe büyük/küçük harf (i→İ, ı→I) ile ad düzeltme
+   * il / ilçe: her kelimenin ilk harfi büyük, kalanı küçük (ör. "kahramankazan" → "Kahramankazan", "ÇANKAYA" → "Çankaya")
+   * işletme adı: yalnızca ilk harf büyütülür, kalanına dokunulmaz (ör. "kaave" → "Kaave", "föyPlus" → "FöyPlus") */
+  const up = s => s.toLocaleUpperCase('tr-TR'), low = s => s.toLocaleLowerCase('tr-TR');
+  const tidy = s => String(s ?? '').trim().replace(/\s+/g, ' ');
+  const placeName = s => tidy(s).split(' ').map(w => w.split('-').map(p => p && up(p[0]) + low(p.slice(1))).join('-')).join(' ');
+  const firstUpper = s => { const t = tidy(s); return t && up(t[0]) + t.slice(1); };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function start({ sb, user, screen, done }) {
@@ -38,7 +45,7 @@ window.Onboarding = (() => {
           <label class="f"><span>İşletme adı</span><input id="o-name" maxlength="80" autocomplete="organization" value="${esc(d.name)}" placeholder="ör. Föy Kahve"></label>`, { back: false });
         const inp = c.querySelector('#o-name'); inp.focus();
         inp.oninput = () => { d.name = inp.value; keep(); c.querySelector('#o-err').textContent = ''; };
-        c.querySelector('#o-form').onsubmit = e => { e.preventDefault(); if (!d.name.trim()) return c.querySelector('#o-err').textContent = 'İşletme adını girin.'; d.name = d.name.trim(); go(1); };
+        c.querySelector('#o-form').onsubmit = e => { e.preventDefault(); if (!d.name.trim()) return c.querySelector('#o-err').textContent = 'İşletme adını girin.'; d.name = firstUpper(d.name); go(1); };
       }
 
       if (d.step === 1) {
@@ -62,7 +69,7 @@ window.Onboarding = (() => {
           if (!d.type) return err.textContent = 'İşletme türünü seçin.';
           if (!d.city.trim()) return err.textContent = 'Şehri girin.';
           if (!chosen().length) return err.textContent = 'En az bir oturma alanı seçin.';
-          d.city = d.city.trim(); d.district = d.district.trim(); go(2);
+          d.city = placeName(d.city); d.district = placeName(d.district); go(2);
         };
       }
 
@@ -167,5 +174,5 @@ window.Onboarding = (() => {
 
     render();
   }
-  return { start };
+  return { start, placeName, firstUpper };
 })();
