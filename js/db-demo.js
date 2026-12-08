@@ -39,6 +39,7 @@ window.DemoSupabase = () => {
       order() { return b; }, range(a, z) { st.range = [a, z]; return b; }, limit(n) { st.range = [0, n - 1]; return b; },
       maybeSingle() { st.single = true; return b; },
       upsert(row) { st.op = 'upsert'; st.row = row; return b; },
+      update(patch) { st.op = 'update'; st.patch = patch; return b; },
       delete() { st.op = 'delete'; return b; },
       then(res, rej) {
         return wait(40).then(() => {
@@ -52,6 +53,10 @@ window.DemoSupabase = () => {
             persist(); fire(table, i >= 0 ? 'UPDATE' : 'INSERT', row); return { data: null, error: null };
           }
           let hit = rows.filter(r => allowed(r) && st.f.every(f => f(r)));
+          if (st.op === 'update') {
+            if (table === 'businesses' && hit.some(r => !T('members').some(m => m.business_id === r.id && m.user_id === uidNow() && m.role === 'owner'))) return { data: null, error: { message: 'permission denied', code: '42501' } };
+            hit.forEach(r => Object.assign(r, clone(st.patch))); persist(); return { data: null, error: null };
+          }
           if (st.op === 'delete') {
             hit.forEach(r => { rows.splice(rows.indexOf(r), 1); fire(table, 'DELETE', null, r); });
             persist(); return { data: null, error: null };
@@ -84,19 +89,38 @@ window.DemoSupabase = () => {
       email = String(email).toLowerCase();
       const u = load().users.find(u => u.email === email);
       if (!u || u.pw !== await hash(email + ':' + password)) return { error: { message: 'Invalid login credentials' } };
-      mem.session = { user: { id: u.id, email: u.email } }; persist(); emitAuth('SIGNED_IN', mem.session);
+      mem.session = { user: { id: u.id, email: u.email, user_metadata: u.user_metadata || {} } }; persist(); emitAuth('SIGNED_IN', mem.session);
       return { error: null };
     },
     async signOut() { load().session = null; persist(); emitAuth('SIGNED_OUT', null); return { error: null }; },
     async resetPasswordForEmail() { await wait(); return { error: { message: 'Prototip modunda e-posta gönderilmez.' } }; },
-    async updateUser() { return { error: null }; },
+    async updateUser(attrs = {}) {
+      const s = load().session; if (!s) return { error: { message: 'Auth session missing!' } };
+      const u = mem.users.find(x => x.id === s.user.id);
+      if (attrs.password) { if (attrs.password.length < 8) return { error: { message: 'Password should be at least 8 characters' } }; u.pw = await hash(u.email + ':' + attrs.password); }
+      if (attrs.data) { u.user_metadata = { ...(u.user_metadata || {}), ...attrs.data }; s.user.user_metadata = u.user_metadata; }
+      persist(); return { data: { user: s.user }, error: null };
+    },
     async getUser() { return { data: { user: load().session?.user || null } }; },
   };
 
   async function rpc(name, args) {
     await wait(250);
-    if (name !== 'create_business') return { data: null, error: { message: 'bilinmeyen fonksiyon' } };
     const uid = uidNow(); if (!uid) return { data: null, error: { message: 'Giriş gerekli' } };
+    const own = bid => T('members').some(m => m.business_id === bid && m.user_id === uid && m.role === 'owner');
+    const wipe = bid => { for (const t of Object.keys(load().t)) mem.t[t] = mem.t[t].filter(r => r.business_id !== bid && r.id !== bid); };
+    if (name === 'delete_business') {
+      const b = T('businesses').find(x => x.id === args.p_business);
+      if (!b || !own(b.id)) return { data: null, error: { message: 'Bu işletmeyi yalnızca sahibi silebilir' } };
+      if (String(args.p_confirm || '').trim() !== b.name) return { data: null, error: { message: 'Onay için işletme adını aynen yazın' } };
+      wipe(b.id); persist(); return { data: null, error: null };
+    }
+    if (name === 'delete_account') {
+      if (!['SİL', 'SIL'].includes(String(args.p_confirm || '').trim().toLocaleUpperCase('tr-TR'))) return { data: null, error: { message: 'Onay için SİL yazın' } };
+      T('members').filter(m => m.user_id === uid && m.role === 'owner').map(m => m.business_id).forEach(wipe);
+      mem.users = mem.users.filter(u => u.id !== uid); mem.session = null; persist(); return { data: null, error: null };
+    }
+    if (name !== 'create_business') return { data: null, error: { message: 'bilinmeyen fonksiyon' } };
     const nm = String(args.p_name || '').trim(); if (!nm) return { data: null, error: { message: 'İşletme adı gerekli' } };
     const total = (args.p_areas || []).reduce((a, x) => a + Math.max(0, Math.min(200, x.count | 0)), 0);
     if (total < 1) return { data: null, error: { message: 'En az 1 masa gerekli' } };

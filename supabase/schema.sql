@@ -127,3 +127,32 @@ begin
 end $$;
 revoke all on function public.create_business(text, text, text, text, jsonb) from public, anon;
 grant execute on function public.create_business(text, text, text, text, jsonb) to authenticated;
+
+-- Ayarlar → Tehlikeli alan
+-- İşletmeyi sil: yalnızca sahibi, işletme adını aynen yazarak. Tüm verisi (masalar, fişler, stok…) birlikte silinir.
+create or replace function public.delete_business(p_business uuid, p_confirm text)
+returns void language plpgsql security definer set search_path = public as $$
+declare nm text;
+begin
+  if auth.uid() is null then raise exception 'Giriş gerekli'; end if;
+  if not public.is_owner(p_business) then raise exception 'Bu işletmeyi yalnızca sahibi silebilir'; end if;
+  select name into nm from businesses where id = p_business;
+  if nm is null then raise exception 'İşletme bulunamadı'; end if;
+  if coalesce(trim(p_confirm), '') <> nm then raise exception 'Onay için işletme adını aynen yazın'; end if;
+  delete from businesses where id = p_business;   -- on delete cascade: üyelikler ve tüm veri tabloları
+end $$;
+revoke all on function public.delete_business(uuid, text) from public, anon;
+grant execute on function public.delete_business(uuid, text) to authenticated;
+
+-- Hesabı sil: sahibi olduğu işletmeler (ve verileri) ile birlikte kullanıcı hesabı kalıcı olarak silinir.
+-- Onay metni: SİL
+create or replace function public.delete_account(p_confirm text)
+returns void language plpgsql security definer set search_path = public, auth as $$
+begin
+  if auth.uid() is null then raise exception 'Giriş gerekli'; end if;
+  if upper(coalesce(trim(p_confirm), '')) not in ('SİL', 'SIL') then raise exception 'Onay için SİL yazın'; end if;
+  delete from public.businesses where id in (select business_id from public.members where user_id = auth.uid() and role = 'owner');
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke all on function public.delete_account(text) from public, anon;
+grant execute on function public.delete_account(text) to authenticated;
