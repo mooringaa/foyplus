@@ -1,0 +1,247 @@
+/* Kafe Defteri — Masalar: +1 sipariş, duraklat/devam, hesap al, masa taşı */
+(() => {
+  const { S, tl, esc, num, save, moveStock, recipeOf, priceOf, costOf, products, toast } = Store;
+  const STATE = {
+    empty: { label: 'Boş', cls: '' },
+    open: { label: 'Sipariş alınıyor', cls: 'is-open' },
+    paused: { label: 'Duraklatıldı', cls: 'is-paused' },
+    paid: { label: 'Hesap alındı', cls: 'is-paid' },
+  };
+  let cat = '';                 // seçili kategori
+  let today = { total: 0, count: 0, loaded: false };
+  let tick;
+
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const tableNo = () => { const m = location.hash.match(/^#masalar-(\d+)$/); return m ? +m[1] : null; };
+  const getTable = no => S.tables.get('t' + no) || { id: 't' + no, no, state: 'empty', items: [] };
+  const totalOf = t => (t.items || []).reduce((a, l) => a + l.price * l.qty, 0);
+  const countOf = t => (t.items || []).reduce((a, l) => a + l.qty, 0);
+  const since = ts => { if (!ts) return ''; const m = Math.max(0, Math.round((Date.now() - ts) / 60000)); return m < 60 ? m + ' dk' : Math.floor(m / 60) + ' sa ' + (m % 60) + ' dk'; };
+
+  async function loadToday() {
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    try {
+      const rows = await Store.range('orders', d.getTime(), d.getTime() + 864e5);
+      const live = rows.filter(o => !o.historical);
+      today = { total: live.reduce((a, o) => a + (o.total || 0), 0), count: live.length, loaded: true };
+      Store.emit();
+    } catch (e) { console.warn(e); }
+  }
+
+  /* ---------- sipariş işlemleri ---------- */
+  function addItem(no, p, variant = '') {
+    const t = clone(getTable(no));
+    const k = p.id + '|' + variant;
+    let line = t.items.find(l => l.k === k);
+    if (!line) {
+      line = { k, pid: p.id, name: p.name, variant, price: priceOf(p, variant), cost: Math.round(costOf(p, variant) * 100) / 100, qty: 0, recipe: recipeOf(p, variant) };
+      t.items.push(line);
+    }
+    line.qty++;
+    if (t.state === 'empty' || t.state === 'paid') { t.openedAt = Date.now(); t.items = t.items.filter(l => l.qty > 0); }
+    t.state = 'open';                         // sipariş girmek duraklatmayı bırakır
+    t.updatedAt = Date.now();
+    save('tables', t);
+    moveStock(line.recipe, 1, -1);
+  }
+  function changeQty(no, k, delta) {
+    const t = clone(getTable(no));
+    const line = t.items.find(l => l.k === k); if (!line) return;
+    if (delta > 0) { const p = S.prod.get(line.pid); if (p) return addItem(no, p, line.variant); line.qty++; moveStock(line.recipe || [], 1, -1); }
+    else { line.qty--; moveStock(line.recipe || [], 1, +1); }
+    t.items = t.items.filter(l => l.qty > 0);
+    if (!t.items.length) { t.state = 'empty'; delete t.openedAt; }
+    t.updatedAt = Date.now();
+    save('tables', t);
+  }
+  function setState(no, state) {
+    const t = clone(getTable(no)); t.state = state; t.updatedAt = Date.now(); save('tables', t);
+  }
+  async function clearTable(no, restore) {
+    const t = getTable(no);
+    if (restore && countOf(t)) {
+      const ok = await App.ask(`Masa ${no} boşaltılsın mı?`, `${countOf(t)} ürün iptal edilecek ve malzemeleri stoğa geri eklenecek.`, 'Boşalt', true);
+      if (!ok) return;
+      for (const l of t.items) moveStock(l.recipe || [], l.qty, +1);
+    }
+    save('tables', { id: t.id, no, state: 'empty', items: [], updatedAt: Date.now() });
+    if (tableNo()) location.hash = '#masalar';
+  }
+
+  function checkout(no) {
+    const t = getTable(no); const sub = totalOf(t);
+    if (!sub) return;
+    const b = App.sheet(`Masa ${no} · Hesap`, `
+      <div class="bill">${t.items.map(l => `<div class="bill-l"><span>${l.qty} × ${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}</span><span class="money">${tl(l.price * l.qty)}</span></div>`).join('')}</div>
+      <label class="f"><span>İndirim (₺)</span><input id="disc" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0"></label>
+      <div class="bill-total"><span>Ödenecek</span><b class="money" id="pay-total">${tl(sub)}</b></div>
+      <div class="paygrid">
+        <button class="btn ok big" data-pay="nakit">Nakit</button>
+        <button class="btn ok big" data-pay="kart">Kart</button>
+      </div>`);
+    const disc = b.querySelector('#disc');
+    const net = () => Math.max(0, sub - (+disc.value || 0));
+    disc.oninput = () => b.querySelector('#pay-total').textContent = tl(net());
+    b.querySelectorAll('[data-pay]').forEach(btn => btn.onclick = async () => {
+      b.querySelectorAll('[data-pay]').forEach(x => x.disabled = true);
+      const total = net();
+      const order = {
+        ts: Date.now(), openedAt: t.openedAt || null, table: no, source: 'masa', historical: false,
+        items: t.items.map(({ pid, name, variant, price, cost, qty }) => ({ pid, name, variant, price, cost, qty })),
+        subtotal: sub, discount: sub - total, total, cost: t.items.reduce((a, l) => a + (l.cost || 0) * l.qty, 0), payment: btn.dataset.pay,
+      };
+      try {
+        await Store.addDoc('orders', order);
+      } catch (e) {
+        console.error(e); toast('Fiş kaydedilemedi, tekrar deneyin');
+        b.querySelectorAll('[data-pay]').forEach(x => x.disabled = false); return;
+      }
+      save('tables', { id: t.id, no, state: 'paid', items: [], paidAt: Date.now(), lastTotal: total, lastPayment: order.payment, updatedAt: Date.now() });
+      today.total += total; today.count++;
+      App.closeSheet();
+      toast(`Masa ${no} · ${tl(total)} ${order.payment === 'kart' ? 'kartla' : 'nakit'} alındı ✓`);
+      location.hash = '#masalar';
+    });
+  }
+
+  function moveTable(no) {
+    const t = getTable(no);
+    const free = Array.from({ length: S.settings.tableCount || 10 }, (_, i) => i + 1).filter(n => n !== no && !countOf(getTable(n)));
+    const b = App.sheet(`Masa ${no} taşı`, free.length
+      ? `<p class="muted" style="margin:0">Siparişler hangi masaya taşınsın?</p><div class="pick">${free.map(n => `<button class="btn" data-to="${n}">Masa ${n}</button>`).join('')}</div>`
+      : '<div class="empty">Boş masa yok.</div>');
+    b.querySelectorAll('[data-to]').forEach(x => x.onclick = () => {
+      const to = +x.dataset.to;
+      save('tables', { ...clone(t), id: 't' + to, no: to, updatedAt: Date.now() });
+      save('tables', { id: t.id, no, state: 'empty', items: [], updatedAt: Date.now() });
+      App.closeSheet(); toast(`Masa ${no} → Masa ${to} taşındı`); location.hash = '#masalar-' + to;
+    });
+  }
+
+  function pickVariant(no, p) {
+    const opts = [{ name: '', label: 'Standart' }, ...(p.variants || []).map(v => ({ name: v.name, label: v.name }))];
+    const b = App.sheet(p.name, `<div class="pick vpick">${opts.map((o, i) => `<button class="btn big" data-i="${i}"><span>${esc(o.label)}</span><span class="money muted">${tl(priceOf(p, o.name))}</span></button>`).join('')}</div>`);
+    b.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { addItem(no, p, opts[+x.dataset.i].name); App.closeSheet(); });
+  }
+
+  function settings() {
+    const b = App.sheet('Masa ayarları', `
+      <label class="f"><span>Masa sayısı</span><input id="tc" type="number" min="1" max="99" inputmode="numeric" value="${S.settings.tableCount || 10}"></label>
+      <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="tc-save">Kaydet</button></div>`);
+    b.querySelector('#tc-save').onclick = () => {
+      const n = Math.max(1, Math.min(99, Math.round(+b.querySelector('#tc').value || 10)));
+      save('settings', { ...S.settings, id: 'main', tableCount: n }); App.closeSheet(); toast(`${n} masa`);
+    };
+  }
+
+  /* ---------- görünümler ---------- */
+  function sampleNote() {
+    return S.settings.sampleNote ? `<div class="note"><span class="grow">Menüdeki ürünler, reçeteler ve fiyatlar başlangıç için örnektir. <a href="#menu">Menü</a> ve <a href="#stok">Stok</a> bölümünden kendi değerlerinizi girin.</span><button class="btn sm" data-act="hide-note">Tamam</button></div>` : '';
+  }
+
+  function renderGrid(el) {
+    const n = S.settings.tableCount || 10;
+    const tables = Array.from({ length: n }, (_, i) => getTable(i + 1));
+    const openT = tables.filter(t => countOf(t));
+    const waiting = openT.reduce((a, t) => a + totalOf(t), 0);
+    el.innerHTML = `
+      ${sampleNote()}
+      <div class="view-head">
+        <div class="grow"><h1>Masalar</h1>
+          <p>${openT.length ? `${openT.length} açık masa · <b class="money">${tl(waiting)}</b> hesabı alınmadı` : 'Açık masa yok'}${today.loaded ? ` · bugün <b class="money">${tl(today.total)}</b> ciro, ${today.count} fiş` : ''}</p></div>
+        <button class="btn" data-act="settings">Masa sayısı: ${n}</button>
+      </div>
+      <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>
+      <div class="tgrid">${tables.map(t => {
+        const st = STATE[t.state] ? t.state : 'empty', has = countOf(t);
+        return `<a class="tcard ${STATE[st].cls}" href="#masalar-${t.no}">
+          <div class="tc-top"><b>Masa ${t.no}</b>${has ? `<span class="tc-time">${since(t.openedAt)}</span>` : ''}</div>
+          ${has ? `<div class="tc-total money">${tl(totalOf(t))}</div><div class="tc-meta">${countOf(t)} ürün · ${STATE[st].label}</div><span class="badge unpaid">Hesap alınmadı</span>`
+            : st === 'paid' ? `<div class="tc-total money">${tl(t.lastTotal)}</div><div class="tc-meta">${t.lastPayment === 'kart' ? 'Kart' : 'Nakit'} · ${since(t.paidAt)} önce</div><span class="badge ok">Hesap alındı ✓</span>`
+            : '<div class="tc-free">Boş</div>'}
+        </a>`;
+      }).join('')}</div>`;
+  }
+
+  function renderTable(el, no) {
+    const t = getTable(no), list = products();
+    const cats = [...new Set(list.map(p => p.cat || 'Diğer'))];
+    if (cat && !cats.includes(cat)) cat = '';
+    const shown = cat ? list.filter(p => (p.cat || 'Diğer') === cat) : list;
+    const qtyBy = {}; (t.items || []).forEach(l => qtyBy[l.pid] = (qtyBy[l.pid] || 0) + l.qty);
+    const st = STATE[t.state] ? t.state : 'empty', has = countOf(t);
+    el.innerHTML = `
+      <div class="tview">
+        <div class="tprod">
+          <div class="view-head">
+            <a class="icon-btn" href="#masalar" aria-label="Masalara dön">←</a>
+            <div class="grow"><h1>Masa ${no}</h1><p>${STATE[st].label}${has ? ' · ' + since(t.openedAt) : ''}</p></div>
+          </div>
+          ${list.length ? `<div class="chips"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+          <div class="pgrid">${shown.map(p => `<button class="pbtn" data-pid="${esc(p.id)}">
+              ${qtyBy[p.id] ? `<span class="pq">${qtyBy[p.id]}</span>` : ''}
+              <b>${esc(p.name)}</b><span class="money">${tl(p.price)}</span>${(p.variants || []).length ? '<small>seçenekli</small>' : ''}
+            </button>`).join('')}</div>`
+          : '<div class="empty">Menüde ürün yok. <a href="#menu">Menü</a> bölümünden ürün ekleyin.</div>'}
+        </div>
+        <aside class="ticket" id="ticket">
+          <div class="tk-head"><h2>Adisyon</h2>${has ? `<span class="badge ${st === 'paused' ? 'wait' : 'unpaid'}">${st === 'paused' ? 'Duraklatıldı' : 'Hesap alınmadı'}</span>` : st === 'paid' ? '<span class="badge ok">Hesap alındı ✓</span>' : ''}</div>
+          ${has ? `<div class="tk-lines">${t.items.map(l => `<div class="tk-l">
+              <div class="tk-n"><b>${esc(l.name)}</b>${l.variant ? `<small>${esc(l.variant)}</small>` : ''}<small class="money">${tl(l.price)}</small></div>
+              <div class="qty"><button aria-label="Azalt" data-q="-1" data-k="${esc(l.k)}">−</button><span class="num">${l.qty}</span><button aria-label="Artır" data-q="1" data-k="${esc(l.k)}">+</button></div>
+              <b class="money tk-sum">${tl(l.price * l.qty)}</b></div>`).join('')}</div>`
+          : `<div class="empty small">${st === 'paid' ? `Son hesap ${tl(t.lastTotal)} alındı. Yeni sipariş için ürünlere dokunun.` : 'Ürünlere dokunarak sipariş girin.'}</div>`}
+          <div class="tk-total"><span>Toplam</span><b class="money">${tl(totalOf(t))}</b></div>
+          <div class="tk-acts">
+            ${st === 'open' && has ? '<button class="btn crema" data-act="pause">Duraklat</button>' : ''}
+            ${st === 'paused' ? '<button class="btn primary" data-act="resume">Devam et</button>' : ''}
+            <button class="btn ok" data-act="pay" ${has ? '' : 'disabled'}>Hesap al</button>
+          </div>
+          <div class="tk-more">
+            ${has ? '<button class="btn ghost sm" data-act="move">Masa taşı</button><button class="btn ghost sm danger" data-act="cancel">Masayı boşalt</button>' : st === 'paid' ? '<button class="btn ghost sm" data-act="free">Masayı boşalt</button>' : ''}
+          </div>
+        </aside>
+      </div>
+      <div class="tbar">
+        <button class="tbar-sum" data-act="ticket"><small>${countOf(t)} ürün</small><b class="money">${tl(totalOf(t))}</b></button>
+        ${st === 'open' && has ? '<button class="btn crema" data-act="pause">Duraklat</button>' : ''}
+        ${st === 'paused' ? '<button class="btn primary" data-act="resume">Devam et</button>' : ''}
+        <button class="btn ok" data-act="pay" ${has ? '' : 'disabled'}>Hesap al</button>
+      </div>`;
+  }
+
+  function onClick(e) {
+    const no = tableNo();
+    const a = e.target.closest('[data-act],[data-pid],[data-q],[data-cat]'); if (!a) return;
+    if (a.dataset.pid) {
+      const p = S.prod.get(a.dataset.pid); if (!p) return;
+      (p.variants || []).length ? pickVariant(no, p) : addItem(no, p);
+      a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop');
+      return;
+    }
+    if (a.dataset.q) return changeQty(no, a.dataset.k, +a.dataset.q);
+    if ('cat' in a.dataset) { cat = a.dataset.cat; return App.render(true); }
+    switch (a.dataset.act) {
+      case 'pause': setState(no, 'paused'); toast(`Masa ${no} duraklatıldı`); break;
+      case 'resume': setState(no, 'open'); break;
+      case 'pay': checkout(no); break;
+      case 'move': moveTable(no); break;
+      case 'cancel': clearTable(no, true); break;
+      case 'free': clearTable(no, false); break;
+      case 'settings': settings(); break;
+      case 'ticket': document.getElementById('ticket')?.scrollIntoView({ behavior: 'smooth' }); break;
+      case 'hide-note': save('settings', { ...S.settings, id: 'main', sampleNote: false }); break;
+    }
+  }
+
+  App.register('masalar', {
+    live: true,
+    enter() { loadToday(); clearInterval(tick); tick = setInterval(() => App.current === 'masalar' && App.render(true), 60000); },
+    render(el) {
+      el.onclick = onClick;
+      const no = tableNo();
+      if (no && no <= (S.settings.tableCount || 10) + 20) renderTable(el, no); else renderGrid(el);
+    },
+  });
+  window.Tables = { getTable, totalOf, countOf, sampleNote };
+})();
