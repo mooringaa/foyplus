@@ -125,12 +125,20 @@
   }
 
   function settings() {
+    const areas = (S.settings.areas || []).length ? S.settings.areas.map(a => ({ ...a })) : [{ name: 'Masalar', count: S.settings.tableCount || 10 }];
     const b = App.sheet('Masa ayarları', `
-      <label class="f"><span>Masa sayısı</span><input id="tc" type="number" min="1" max="99" inputmode="numeric" value="${S.settings.tableCount || 10}"></label>
+      ${areas.map((a, i) => `<div class="row" data-a="${i}">
+        <label class="f" style="flex:2 1 160px"><span>Alan adı</span><input class="a-name" maxlength="30" value="${esc(a.name)}"></label>
+        <label class="f"><span>Masa sayısı</span><input class="a-count" type="number" min="0" max="200" inputmode="numeric" value="${a.count}"></label></div>`).join('')}
+      <p class="small muted" style="margin:0">Masalar sırayla numaralanır. Açık hesabı olan bir masayı kaldırmadan önce hesabını alın.</p>
       <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="tc-save">Kaydet</button></div>`);
     b.querySelector('#tc-save').onclick = () => {
-      const n = Math.max(1, Math.min(99, Math.round(+b.querySelector('#tc').value || 10)));
-      save('settings', { ...S.settings, id: 'main', tableCount: n }); App.closeSheet(); toast(`${n} masa`);
+      const next = [...b.querySelectorAll('[data-a]')].map(r => ({ name: r.querySelector('.a-name').value.trim() || 'Masalar', count: Math.max(0, Math.min(200, Math.round(+r.querySelector('.a-count').value || 0))) }));
+      const n = next.reduce((s, a) => s + a.count, 0);
+      if (n < 1) return toast('En az 1 masa olmalı');
+      const busyOver = [...S.tables.values()].filter(t => t.no > n && countOf(t));
+      if (busyOver.length) return toast(`Masa ${busyOver.map(t => t.no).join(', ')} açık; önce hesabını alın`);
+      save('settings', { ...S.settings, id: 'main', tableCount: n, areas: next }); App.closeSheet(); toast(`${n} masa`);
     };
   }
 
@@ -152,7 +160,18 @@
         <button class="btn" data-act="settings">Masa sayısı: ${n}</button>
       </div>
       <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>
-      <div class="tgrid">${tables.map(t => {
+      ${groups().map(g => `${g.name ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.count} masa</span></h3>` : ''}
+      <div class="tgrid">${tables.slice(g.from, g.from + g.count).map(card).join('')}</div>`).join('')}`;
+  }
+  /* masa alanları (İç mekân, Bahçe…): masalar sırayla numaralanır, alanlar ardışık aralıklardır */
+  function groups() {
+    const n = S.settings.tableCount || 10, areas = (S.settings.areas || []).filter(a => a.count > 0);
+    if (areas.length < 2) return [{ name: '', from: 0, count: n }];
+    let from = 0; const out = areas.map(a => { const g = { name: a.name, from, count: a.count }; from += a.count; return g; });
+    if (from < n) out.push({ name: 'Diğer', from, count: n - from });
+    return out;
+  }
+  function card(t) {
         const st = STATE[t.state] ? t.state : 'empty', has = countOf(t);
         return `<a class="tcard ${STATE[st].cls}" href="#masalar-${t.no}">
           <div class="tc-top"><b>Masa ${t.no}</b>${has ? `<span class="tc-time">${since(t.openedAt)}</span>` : ''}</div>
@@ -160,7 +179,6 @@
             : st === 'paid' ? `<div class="tc-total money">${tl(t.lastTotal)}</div><div class="tc-meta">${t.lastPayment === 'kart' ? 'Kart' : 'Nakit'} · ${since(t.paidAt)} önce</div><span class="badge ok">Hesap alındı ✓</span>`
             : '<div class="tc-free">Boş</div>'}
         </a>`;
-      }).join('')}</div>`;
   }
 
   function renderTable(el, no) {
