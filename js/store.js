@@ -1,5 +1,5 @@
 /* FöyPlus — veri katmanı
- * Tüm veriler artifact veritabanında (db) durur; telefon ve bilgisayar aynı veriyi görür.
+ * Tüm veriler kafenin Supabase veritabanında durur (bkz. db-supabase.js); telefon ve bilgisayar aynı veriyi görür.
  * Koleksiyonlar:
  *   ingredients/{id}  malzeme: {id,name,unit:'ml'|'g'|'adet',stock,cost(birim başı ₺),pack:{name,size},lastPackPrice,min}
  *   products/{id}     ürün:    {id,name,cat,price,recipe:[{ing,qty}],variants:[{name,priceDelta,changes:[{type:'swap',from,to}|{type:'add',ing,qty}]}],sort}
@@ -134,11 +134,8 @@ window.Store = (() => {
 
   /* ---------- açılış ---------- */
   let bootTimer;
-  async function init() {
-    bootTimer = setTimeout(() => { if (S.status === 'loading') { S.status = 'error'; emit(); } }, 15000);
-    const use = window.claude && window.claude.use;
-    if (!use) { S.status = 'nodb'; clearTimeout(bootTimer); emit(); return; }
-    const db = await window.claude.use('db');
+  async function init(db) {
+    bootTimer = setTimeout(() => { if (S.status === 'loading') { S.status = 'error'; emit(); } }, 20000);
     if (!db) { S.status = 'nodb'; clearTimeout(bootTimer); emit(); return; }
     S.db = db;
     listen('ingredients', S.ing); listen('products', S.prod); listen('tables', S.tables);

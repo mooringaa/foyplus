@@ -27,7 +27,7 @@ window.App = (() => {
       boot.innerHTML = S.status === 'loading'
         ? '<div class="spin"></div><p>Veriler yükleniyor…</p>'
         : S.status === 'nodb'
-          ? '<h2>Veritabanına ulaşılamadı</h2><p>Bu uygulama verilerini Claude hesabınızda saklar. claude.ai\'ye giriş yaptığınızdan emin olup sayfayı Claude içinde açın.</p>'
+          ? '<h2>Veritabanına ulaşılamadı</h2><p>Sayfayı yenileyip tekrar giriş yapın.</p>'
           : '<h2>Bağlantı çok uzun sürdü</h2><p>İnternet bağlantınızı kontrol edip sayfayı yenileyin.</p>';
       return;
     }
@@ -86,7 +86,7 @@ window.App = (() => {
     else render(false);
   });
   route();
-  Store.init();
+  Auth.start();
 
   return { register, sheet, closeSheet, ask, render, $, $$, get current() { return current; } };
 })();
