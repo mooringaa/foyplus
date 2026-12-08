@@ -7,7 +7,7 @@ window.Auth = (() => {
   const cfg = window.FOY_CONFIG || {};
   const el = () => document.getElementById('auth');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let sb = null, started = false, user = null, business = null, busy = false;
+  let sb = null, started = false, user = null, business = null, role = null, busy = false;
 
   const MSG = {
     'Invalid login credentials': 'E-posta ya da şifre hatalı.',
@@ -153,20 +153,18 @@ window.Auth = (() => {
 
   /* ---------- oturum açıldıktan sonra: işletmesi var mı? ---------- */
   async function afterLogin(u) {
-    user = u; setUser(u);
+    user = u; setUser(u); window.Theme?.fromUser(u);
     screen('<div class="boot" style="padding:30px 0"><div class="spin"></div><p>Hesabınız hazırlanıyor…</p></div>');
     const { data: mem, error } = await sb.from('members').select('business_id,role').eq('user_id', u.id);
     if (error) return screen(`<h1>Bağlantı sorunu</h1><p class="muted">${esc(tr(error))}</p><button class="btn primary" onclick="location.reload()">Tekrar dene</button>`);
-    if (!mem?.length) return Onboarding.start({ sb, user: u, screen, done: (bid, own) => openBusiness(bid, own ? 'own' : 'sample') });
+    if (!mem?.length) return Onboarding.start({ sb, user: u, screen, done: (bid, own) => { role = 'owner'; openBusiness(bid, own ? 'own' : 'sample'); } });
+    role = mem[0].role;
     openBusiness(mem[0].business_id, false);
   }
 
   async function openBusiness(bid, fresh) {
-    const { data: b } = await sb.from('businesses').select('id,name,type,city').eq('id', bid).maybeSingle();
-    business = b || { id: bid, name: 'İşletmem' };
-    const sub = document.getElementById('today');
-    if (sub) sub.textContent = business.name;
-    document.title = `${business.name} · FöyPlus`;
+    const { data: b } = await sb.from('businesses').select('id,name,type,city,district').eq('id', bid).maybeSingle();
+    setBusiness(b || { id: bid, name: 'İşletmem' });
     hide();
     if (!started) { started = true; Store.init(SupaDB(sb, bid)); }
     if (fresh) setTimeout(() => Store.toast(fresh === 'own' ? 'Menünüz boş: "+ Yeni ürün" ile ilk ürününüzü ekleyin.' : `${business.name} hazır. Örnek fiyatları Menü'den düzeltebilirsiniz.`), 400);
@@ -190,6 +188,13 @@ window.Auth = (() => {
     });
   }
 
+  function setBusiness(b) {
+    business = b;
+    const sub = document.getElementById('today');
+    if (sub) sub.textContent = b.name;
+    document.title = `${b.name} · FöyPlus`;
+  }
+
   function setUser(u) {
     const b = document.getElementById('logout'); if (!b) return;
     b.hidden = false; b.title = `${u.email} — çıkış yap`;
@@ -199,6 +204,7 @@ window.Auth = (() => {
     await sb.auth.signOut();
   }
   document.addEventListener('click', e => { if (e.target.closest('#logout')) logout(); });
+  window.addEventListener('foy:user', e => { user = e.detail; });
 
-  return { start, get client() { return sb; }, get business() { return business; }, get user() { return user; } };
+  return { start, logout, setBusiness, get client() { return sb; }, get business() { return business; }, get user() { return user; }, get role() { return role; } };
 })();

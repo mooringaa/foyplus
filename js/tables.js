@@ -261,5 +261,5 @@
       if (no && no <= (S.settings.tableCount || 10) + 20) renderTable(el, no); else renderGrid(el);
     },
   });
-  window.Tables = { getTable, totalOf, countOf, sampleNote };
+  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings };
 })();

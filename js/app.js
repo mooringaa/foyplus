@@ -2,7 +2,7 @@
 window.App = (() => {
   const { S, on, esc } = Store;
   const views = {};           // name -> {render(el), live?:bool, enter?()}
-  const ORDER = ['masalar', 'menu', 'stok', 'analiz', 'fisler'];
+  const ORDER = ['masalar', 'menu', 'stok', 'analiz', 'fisler', 'ayarlar'];
   let current = null;
 
   const $ = (s, r = document) => r.querySelector(s);
