@@ -88,5 +88,15 @@ window.App = (() => {
   route();
   Auth.start();
 
+  /* yeni sürümler hemen gelsin (sw.js). Desteklemeyen ortamlarda (ör. önizleme çerçevesi) sessizce atlanır. */
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w?.addEventListener('statechange', () => { if (w.state === 'activated' && navigator.serviceWorker.controller) Store.toast('FöyPlus güncellendi'); });
+      });
+    }).catch(() => {});
+  }
+
   return { register, sheet, closeSheet, ask, render, $, $$, get current() { return current; } };
 })();
