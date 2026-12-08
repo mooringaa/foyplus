@@ -269,3 +269,23 @@ details.fisler summary{cursor:pointer;list-style:none;display:flex;align-items:c
 details.fisler summary::before{content:'›';font-size:22px;transition:.15s;color:var(--muted)}
 details.fisler[open] summary::before{transform:rotate(90deg)}
 details.fisler[open] summary{margin-bottom:10px}
+
+/* ---------- fişler ---------- */
+.drop{display:grid;justify-items:center;gap:6px;text-align:center;padding:34px 20px;border:2px dashed var(--line);border-radius:20px;background:var(--panel);cursor:pointer;position:relative}
+.drop:hover{border-color:var(--crema)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop.off{cursor:default;opacity:.7}.drop.off input{display:none}
+.drop svg{width:52px;height:52px;fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.drop b{font:700 19px Archivo,sans-serif}
+.jobs{display:grid;gap:16px;margin-top:18px}
+.job{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:start;background:var(--bg);border:1px solid var(--line)}
+.job>img{width:100%;max-height:360px;object-fit:contain;border-radius:10px;background:var(--panel)}
+.job:not(:has(img)){grid-template-columns:minmax(0,1fr)}
+@media (max-width:700px){.job{grid-template-columns:minmax(0,1fr)}.job>img{max-height:220px}}
+.job-wait{display:grid;justify-items:center;align-content:center;gap:8px;min-height:160px;color:var(--muted)}
+.job-form{display:grid;gap:12px}
+.llist{display:grid;gap:8px}
+.lrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) 76px 100px 44px;gap:8px;align-items:center}
+.lrow.nomatch select{background:var(--crema-soft)}
+@media (max-width:620px){.lrow{grid-template-columns:minmax(0,1fr) 70px 90px 44px;padding-bottom:8px;border-bottom:1px solid var(--line)}.lrow select{grid-column:1/-1}}
+.lhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
