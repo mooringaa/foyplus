@@ -1,0 +1,84 @@
+/* Kafe Defteri — uygulama kabuğu: yönlendirme, alt sayfa (sheet), onay penceresi */
+window.App = (() => {
+  const { S, on, esc } = Store;
+  const views = {};           // name -> {render(el), live?:bool, enter?()}
+  const ORDER = ['masalar', 'menu', 'stok', 'analiz', 'fisler'];
+  let current = null;
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  function register(name, view) { views[name] = view; if (current === name) render(true); }
+
+  function route() {
+    const h = location.hash.replace('#', '');
+    const name = ORDER.includes(h.split('-')[0]) ? h.split('-')[0] : 'masalar';
+    const changed = name !== current; current = name;
+    $$('#nav a').forEach(a => a.dataset.v === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    if (changed) { views[name]?.enter?.(); window.scrollTo(0, 0); }
+    render(true);
+  }
+
+  function render(force) {
+    const boot = $('#boot');
+    if (S.status !== 'ready') {
+      ORDER.forEach(n => $('#v-' + n).hidden = true);
+      boot.hidden = false;
+      boot.innerHTML = S.status === 'loading'
+        ? '<div class="spin"></div><p>Veriler yükleniyor…</p>'
+        : S.status === 'nodb'
+          ? '<h2>Veritabanına ulaşılamadı</h2><p>Bu uygulama verilerini Claude hesabınızda saklar. claude.ai\'ye giriş yaptığınızdan emin olup sayfayı Claude içinde açın.</p>'
+          : '<h2>Bağlantı çok uzun sürdü</h2><p>İnternet bağlantınızı kontrol edip sayfayı yenileyin.</p>';
+      return;
+    }
+    boot.hidden = true;
+    ORDER.forEach(n => $('#v-' + n).hidden = n !== current);
+    const v = views[current], el = $('#v-' + current);
+    if (!v) { el.innerHTML = '<div class="empty">Bu bölüm henüz hazır değil.</div>'; return; }
+    if (force || v.live) v.render(el);
+  }
+
+  /* ---------- alt sayfa (mobilde alttan açılan, masaüstünde ortada pencere) ---------- */
+  let sheetClose = null;
+  function sheet(title, html, { wide = false, onClose } = {}) {
+    const w = $('#sheet');
+    $('#sheet-title').textContent = title;
+    $('#sheet-body').innerHTML = html;
+    $('.sheet', w).classList.toggle('wide', wide);
+    w.hidden = false; sheetClose = onClose || null;
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => $('#sheet-body input:not([type=hidden]):not([readonly]), #sheet-body select')?.focus({ preventScroll: true }), 60);
+    return $('#sheet-body');
+  }
+  function closeSheet() {
+    const w = $('#sheet'); if (w.hidden) return;
+    w.hidden = true; document.body.style.overflow = '';
+    const f = sheetClose; sheetClose = null; f && f();
+  }
+  /* sayfa içi onay penceresi (confirm() bu çerçevede çalışmaz) */
+  function ask(title, text, okLabel = 'Evet', danger = false) {
+    return new Promise(res => {
+      const b = sheet(title, `<p style="margin:0">${esc(text)}</p><div class="sheet-foot"><button class="btn" data-no>Vazgeç</button><button class="btn ${danger ? 'danger' : 'primary'}" data-yes>${esc(okLabel)}</button></div>`,
+        { onClose: () => res(false) });
+      b.querySelector('[data-yes]').onclick = () => { sheetClose = null; closeSheet(); res(true); };
+      b.querySelector('[data-no]').onclick = () => closeSheet();
+    });
+  }
+
+  document.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+  window.addEventListener('hashchange', route);
+
+  const d = new Date();
+  $('#today').textContent = d.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  let wasReady = false;
+  on(() => {
+    if (S.status === 'ready' && !wasReady) { wasReady = true; views[current]?.enter?.(); render(true); }
+    else render(false);
+  });
+  route();
+  Store.init();
+
+  return { register, sheet, closeSheet, ask, render, $, $$, get current() { return current; } };
+})();

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafe Defteri</title>
+<meta name="claude:search" content="Kafe için adisyon, stok ve ciro uygulaması. Masalara +1 dokunuşla sipariş girilir, masa duraklatılır ve hesap alınır; satılan ürünler reçeteye göre stoktan düşer. Malzeme alımları, ürün maliyetleri, günlük-haftalık-aylık ciro ve ürün kârlılığı analizi ile eski fişlerin fotoğraftan içe aktarılması da var. POS, adisyon programı ve kafe muhasebe defteri gibi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg class="cup" viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M8 15h20v9a9 9 0 0 1-9 9h-2a9 9 0 0 1-9-9z" fill="currentColor"/>
+      <path d="M28 18h3a4 4 0 0 1 0 8h-3" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M14 5c-2 3 2 4 0 7M20 5c-2 3 2 4 0 7" fill="none" stroke="var(--crema)" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <b>Kafe Defteri</b>
+      <small id="today"></small>
+    </div>
+  </div>
+  <nav class="nav" id="nav">
+    <a href="#masalar" data-v="masalar"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg><span>Masalar</span></a>
+    <a href="#menu" data-v="menu"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z M8.5 9h7 M8.5 13h7 M8.5 17h4"/></svg><span>Menü</span></a>
+    <a href="#stok" data-v="stok"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v9l-8 4-8-4z M4 8l8 4 8-4 M12 12v9"/></svg><span>Stok</span></a>
+    <a href="#analiz" data-v="analiz"><svg viewBox="0 0 24 24"><path d="M4 20V10 M10 20V4 M16 20v-7 M21 20H3"/></svg><span>Analiz</span></a>
+    <a href="#fisler" data-v="fisler"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg><span>Fişler</span></a>
+  </nav>
+  <span class="sync" id="sync" title="Bağlantı durumu"></span>
+</header>
+
+<main id="main">
+  <div class="boot" id="boot">
+    <div class="spin"></div>
+    <p>Veriler yükleniyor…</p>
+  </div>
+  <section class="view" id="v-masalar" hidden></section>
+  <section class="view" id="v-menu" hidden></section>
+  <section class="view" id="v-stok" hidden></section>
+  <section class="view" id="v-analiz" hidden></section>
+  <section class="view" id="v-fisler" hidden></section>
+</main>
+
+<div class="sheet-wrap" id="sheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-head"><h2 id="sheet-title"></h2><button class="icon-btn" data-close aria-label="Kapat">✕</button></div>
+    <div class="sheet-body" id="sheet-body"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
