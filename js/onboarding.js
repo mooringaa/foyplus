@@ -1,18 +1,19 @@
 /* FöyPlus — kurulum sihirbazı (kayıttan sonra, işletmesi olmayan kullanıcıya)
- * 1) İşletme adı  2) İşletme bilgileri (tür, şehir, ilçe, oturma alanı)  3) Masa sayısı  → create_business()
+ * 1) İşletme adı  2) İşletme bilgileri (tür, şehir, ilçe, oturma alanı)  3) Masa sayısı
+ * 4) Menü: örnek menüyle başla ya da kendi menünü gir  → create_business() (+ örnek menü yazılır)
  * Kişisel bilgi istenmez. Yarım kalan taslak bu tarayıcıda saklanır; sayfa yenilense de kaldığı yerden devam eder.
  */
 window.Onboarding = (() => {
   const TYPES = ['Kafe', 'Kahve dükkânı', 'Pastane', 'Restoran', 'Bar / pub', 'Çay bahçesi', 'Diğer'];
   const AREAS = [{ k: 'ic', name: 'İç mekân', def: 8 }, { k: 'dis', name: 'Bahçe / teras', def: 6 }];
   const CITIES = 'Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kilis,Kırıkkale,Kırklareli,Kırşehir,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Şanlıurfa,Siirt,Sinop,Sivas,Şırnak,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak'.split(',');
-  const STEPS = ['İşletme', 'Bilgiler', 'Masalar'];
+  const STEPS = ['İşletme', 'Bilgiler', 'Masalar', 'Menü'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function start({ sb, user, screen, done }) {
     const KEY = 'foyplus-onb-' + user.id;
     let d; try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
-    d ||= { step: 0, name: '', type: '', city: '', district: '', areas: { ic: true, dis: false }, counts: { ic: 8, dis: 6 } };
+    d ||= { step: 0, name: '', type: '', city: '', district: '', areas: { ic: true, dis: false }, counts: { ic: 8, dis: 6 }, menu: '' };
     const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { } };
     const drop = () => { try { localStorage.removeItem(KEY); } catch { } };
     const chosen = () => AREAS.filter(a => d.areas[a.k]);
@@ -77,7 +78,7 @@ window.Onboarding = (() => {
                 <button type="button" class="st-b" data-d="1" aria-label="${a.name} masa artır">+</button></div>
             </div>`).join('')}</div>
           <div class="tpreview" id="o-prev" aria-hidden="true"></div>
-          <p class="o-total">Toplam <b id="o-total">${total()}</b> masa</p>`, { next: 'Kurulumu tamamla', nextId: 'o-finish' });
+          <p class="o-total">Toplam <b id="o-total">${total()}</b> masa</p>`);
         const q = s => c.querySelector(s), err = q('#o-err');
         const paint = () => {
           q('#o-total').textContent = total();
@@ -85,26 +86,69 @@ window.Onboarding = (() => {
         };
         c.querySelectorAll('.stepper').forEach(s => {
           const k = s.dataset.k, inp = s.querySelector('input');
-          const set = v => { d.counts[k] = Math.max(0, Math.min(200, Math.round(+v || 0))); inp.value = d.counts[k]; keep(); paint(); };
+          const set = v => { d.counts[k] = Math.max(0, Math.min(200, Math.round(+v || 0))); inp.value = d.counts[k]; keep(); paint(); err.textContent = ''; };
           s.querySelectorAll('.st-b').forEach(b => b.onclick = () => set((d.counts[k] || 0) + +b.dataset.d));
           inp.oninput = () => { d.counts[k] = Math.max(0, Math.min(200, Math.round(+inp.value || 0))); keep(); paint(); };
           inp.onblur = () => set(inp.value);
         });
         paint();
         q('#o-back').onclick = () => go(1);
+        q('#o-form').onsubmit = e => { e.preventDefault(); if (total() < 1) return err.textContent = 'En az 1 masa girin.'; go(3); };
+      }
+
+      if (d.step === 3) {
+        const M = window.SAMPLE_MENU || { products: [], ingredients: [] };
+        const groups = {}; [...M.products].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).forEach(p => (groups[p.cat] ||= []).push(p));
+        const c = frame(`
+          <h1>Menünüzle nasıl başlayalım?</h1>
+          <p class="muted">Seçiminizi sonradan değiştirmek kolay: örnek ürünleri düzenleyebilir ya da silebilirsiniz.</p>
+          <div class="mchoice" role="radiogroup" aria-label="Menü seçimi">
+            <button type="button" role="radio" class="mopt" data-menu="sample" aria-checked="${d.menu === 'sample'}">
+              <span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M8 3.5c-1 1.5 1 2 0 3.5M12 3.5c-1 1.5 1 2 0 3.5"/></svg></span>
+              <b>Örnek menüyle başla</b>
+              <span>${M.products.length} hazır ürün, reçeteleri ve ${M.ingredients.length} malzemesiyle. Fiyatları kendinize göre düzeltirsiniz.</span>
+            </button>
+            <button type="button" role="radio" class="mopt" data-menu="own" aria-checked="${d.menu === 'own'}">
+              <span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M13.5 6.5l4 4"/></svg></span>
+              <b>Kendi menümü gireceğim</b>
+              <span>Boş bir menüyle başlarsınız; kurulumdan sonra ürünlerinizi tek tek eklersiniz.</span>
+            </button>
+          </div>
+          <div class="mpreview" id="o-mprev" ${d.menu === 'sample' ? '' : 'hidden'}>
+            ${Object.entries(groups).map(([g, ps]) => `<div><small>${esc(g)}</small><ul>${ps.map(p => `<li><span>${esc(p.name)}</span><span class="money">₺${p.price}</span></li>`).join('')}</ul></div>`).join('')}
+            <p class="small muted">Örnek fiyatlar ve maliyetler tahminidir. Stoklar sıfırdan başlar.</p>
+          </div>`, { next: 'Kurulumu tamamla', nextId: 'o-finish' });
+        const q = s => c.querySelector(s), err = q('#o-err');
+        c.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => {
+          d.menu = b.dataset.menu; keep(); err.textContent = '';
+          c.querySelectorAll('[data-menu]').forEach(x => x.setAttribute('aria-checked', x === b));
+          q('#o-mprev').hidden = d.menu !== 'sample';
+        });
+        q('#o-back').onclick = () => go(2);
         q('#o-form').onsubmit = async e => {
           e.preventDefault();
-          if (total() < 1) return err.textContent = 'En az 1 masa girin.';
+          if (!d.menu) return err.textContent = 'Bir seçenek belirleyin.';
           const btn = q('#o-finish'); btn.disabled = true; btn.textContent = 'Kuruluyor…'; err.textContent = '';
           const areas = chosen().map(a => ({ name: a.name, count: d.counts[a.k] || 0 })).filter(a => a.count > 0);
           const { data: bid, error } = await sb.rpc('create_business', { p_name: d.name, p_type: d.type, p_city: d.city, p_district: d.district, p_areas: areas });
           if (error) { btn.disabled = false; btn.textContent = 'Kurulumu tamamla'; return err.textContent = error.message || 'Kurulum tamamlanamadı.'; }
-          drop(); finished(bid, areas);
+          let menuNote = 'Kendi menünüz';
+          if (d.menu === 'sample') {
+            btn.textContent = 'Örnek menü yükleniyor…';
+            try {
+              const db = SupaDB(sb, bid);
+              await Promise.all([...M.ingredients.map(i => db.doc('ingredients/' + i.id).set(i)), ...M.products.map(p => db.doc('products/' + p.id).set(p))]);
+              const st = await db.doc('settings/main').get();
+              await db.doc('settings/main').set({ ...(st.data() || { id: 'main' }), sampleNote: true });
+              menuNote = `Örnek menü (${M.products.length} ürün)`;
+            } catch (x) { console.error(x); menuNote = 'Örnek menü yüklenemedi; Menü bölümünden ekleyebilirsiniz'; }
+          }
+          drop(); finished(bid, areas, menuNote);
         };
       }
     }
 
-    function finished(bid, areas) {
+    function finished(bid, areas, menuNote) {
       const c = screen(`
         <div class="done-ic" aria-hidden="true">✓</div>
         <h1>${esc(d.name)} hazır!</h1>
@@ -112,10 +156,12 @@ window.Onboarding = (() => {
           <div><dt>Tür</dt><dd>${esc(d.type)}</dd></div>
           <div><dt>Konum</dt><dd>${esc([d.district, d.city].filter(Boolean).join(', '))}</dd></div>
           ${areas.map(a => `<div><dt>${esc(a.name)}</dt><dd>${a.count} masa</dd></div>`).join('')}
+          <div><dt>Menü</dt><dd>${esc(menuNote)}</dd></div>
         </dl>
-        <p class="muted">Sıradaki adım: Menü bölümünden ürünlerinizi, Stok bölümünden malzemelerinizi ekleyin.</p>
-        <button class="btn primary big" id="o-go">Masalara git</button>`, { wide: true });
-      c.querySelector('#o-go').onclick = () => { location.hash = '#masalar'; done(bid); };
+        <p class="muted">${d.menu === 'sample' ? 'Sıradaki adım: Menü bölümünde fiyatları, Stok bölümünde elinizdeki miktarları düzeltin.' : 'Sıradaki adım: önce Stok bölümünden malzemelerinizi, sonra Menü bölümünden ürünlerinizi ekleyin.'}</p>
+        <button class="btn primary big" id="o-go">${d.menu === 'sample' ? 'Masalara git' : 'Menümü girmeye başla'}</button>`, { wide: true });
+      const own = d.menu !== 'sample';
+      c.querySelector('#o-go').onclick = () => { location.hash = own ? '#menu' : '#masalar'; done(bid, own); };
       c.querySelector('#o-go').focus();
     }
 

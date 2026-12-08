@@ -157,7 +157,7 @@ window.Auth = (() => {
     screen('<div class="boot" style="padding:30px 0"><div class="spin"></div><p>Hesabınız hazırlanıyor…</p></div>');
     const { data: mem, error } = await sb.from('members').select('business_id,role').eq('user_id', u.id);
     if (error) return screen(`<h1>Bağlantı sorunu</h1><p class="muted">${esc(tr(error))}</p><button class="btn primary" onclick="location.reload()">Tekrar dene</button>`);
-    if (!mem?.length) return Onboarding.start({ sb, user: u, screen, done: bid => openBusiness(bid, true) });
+    if (!mem?.length) return Onboarding.start({ sb, user: u, screen, done: (bid, own) => openBusiness(bid, own ? 'own' : 'sample') });
     openBusiness(mem[0].business_id, false);
   }
 
@@ -169,7 +169,7 @@ window.Auth = (() => {
     document.title = `${business.name} · FöyPlus`;
     hide();
     if (!started) { started = true; Store.init(SupaDB(sb, bid)); }
-    if (fresh) setTimeout(() => Store.toast(`${business.name} hazır. İlk iş: Menü'ye ürünlerinizi ekleyin.`), 400);
+    if (fresh) setTimeout(() => Store.toast(fresh === 'own' ? 'Menünüz boş: "+ Yeni ürün" ile ilk ürününüzü ekleyin.' : `${business.name} hazır. Örnek fiyatları Menü'den düzeltebilirsiniz.`), 400);
   }
 
   async function start() {
