@@ -289,3 +289,12 @@ details.fisler[open] summary{margin-bottom:10px}
 .lrow.nomatch select{background:var(--crema-soft)}
 @media (max-width:620px){.lrow{grid-template-columns:minmax(0,1fr) 70px 90px 44px;padding-bottom:8px;border-bottom:1px solid var(--line)}.lrow select{grid-column:1/-1}}
 .lhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+
+/* ---------- düzeltmeler ---------- */
+input,select,textarea{color:var(--ink)}
+a.icon-btn{color:var(--ink);text-decoration:none}
+.note a{color:inherit;font-weight:700}
+.r-cost,.b-sum b{font-family:Figtree,sans-serif}
+@media (max-width:960px){.tk-acts{display:none}}
+@media (max-width:760px){html{scroll-padding-bottom:150px}}
+@media(max-width:600px){.stack td:first-child{padding-inline-start:0;font-size:16px}.stack td:first-child::before{display:none}}

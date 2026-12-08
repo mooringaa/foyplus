@@ -65,6 +65,14 @@ window.App = (() => {
     });
   }
 
+  /* telefonda .stack tablolarında her hücreye sütun başlığını etiket olarak yaz */
+  new MutationObserver(() => {
+    for (const c of document.querySelectorAll('.stack td:not([data-l])')) {
+      let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan;
+      c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+    }
+  }).observe(document.getElementById('main'), { childList: true, subtree: true });
+
   document.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
   window.addEventListener('hashchange', route);
