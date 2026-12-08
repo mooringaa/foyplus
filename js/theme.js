@@ -9,7 +9,7 @@ window.Theme = (() => {
     espresso: { label: 'Espresso', desc: 'Kahve kahverengisi, krema vurgular', dark: false, band: '#2b1b14', bg: '#ffffff', panel: '#f5f2ee', accent: '#f0b429', ink: '#1d1410' },
     adacayi:  { label: 'Adaçayı',  desc: 'Yumuşak yeşil, sakin ve ferah',       dark: false, band: '#2f4a3a', bg: '#fbfcf9', panel: '#eef2ea', accent: '#e0b04a', ink: '#17221b' },
     lacivert: { label: 'Lacivert', desc: 'Koyu mavi, turuncu vurgular',         dark: false, band: '#1d2c4c', bg: '#fbfcfe', panel: '#eef1f7', accent: '#f2994a', ink: '#141b2b' },
-    gece:     { label: 'Gece',     desc: 'Koyu tema; akşam servisinde göz yormaz', dark: true, band: '#2a1d17', bg: '#121010', panel: '#1d1917', accent: '#f0b429', ink: '#f2ebe4' },
+    gece:     { label: 'Gece',     desc: 'Koyu tema; akşam servisinde göz yormaz', dark: true, band: '#1c1c1e', bg: '#121212', panel: '#26262a', accent: '#f0b429', ink: '#f2f2f3' },
   };
   const KEY = 'foyplus-theme';
   let current = null;
