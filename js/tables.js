@@ -154,6 +154,7 @@
     const openT = tables.filter(t => countOf(t));
     const waiting = openT.reduce((a, t) => a + totalOf(t), 0);
     el.innerHTML = `
+      ${window.Install?.card() || ''}
       ${sampleNote()}
       <div class="view-head">
         <div class="grow"><h1>Masalar</h1>

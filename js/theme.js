@@ -4,6 +4,9 @@
  * aynı hesapla açılan diğer cihazlar da aynı temaya geçer.
  * Tema seçilmemişse uygulama cihazın açık/koyu ayarını izler.
  */
+/* Yükleme penceresi olayı sayfa açılır açılmaz gelebilir: burada (head) yakalanır, install.js kullanır */
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__foyBip = e; });
+
 window.Theme = (() => {
   const THEMES = {
     espresso: { label: 'Espresso', desc: 'Kahve kahverengisi, krema vurgular', dark: false, band: '#2b1b14', bg: '#ffffff', panel: '#f5f2ee', accent: '#f0b429', ink: '#1d1410' },
