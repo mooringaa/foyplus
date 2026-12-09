@@ -272,3 +272,43 @@ begin
     execute format('create policy "sahip siler"      on public.%I for delete to authenticated using (public.is_owner(business_id))', t);
   end loop;
 end $$;
+
+-- ============================================================
+-- Kasa oturumları (gün sonu ve kasa yönetimi)
+-- registers/current : şu an açık kasa (yoksa satır yok)
+-- registers/r_<ms>  : kapanmış kasa oturumları (geçmiş)
+-- data: { openedAt, openedBy, openingCash, movements:[{ts,type:'in'|'out',amount,note,by}],
+--         closedAt, closedBy, counted, leftInDrawer, takenOut, openTables:[{no,total}] }
+-- ts = açılış zamanı (ms) — geçmiş raporlar dönem sorgusuyla listelenir.
+-- Çalışan kasayı açabilir, hareket girebilir, kör sayımla kapatabilir; kasa kayıtlarında ciro yoktur
+-- (beklenen nakit sahibin cihazında, yalnızca sahibin okuyabildiği fişlerden hesaplanır). Silme yalnızca sahipte.
+create table if not exists public.registers (
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  id          text not null,
+  data        jsonb not null,
+  ts          bigint,
+  updated_at  timestamptz not null default now(),
+  updated_by  uuid default auth.uid(),
+  primary key (business_id, id)
+);
+create index if not exists registers_ts_idx on public.registers (business_id, ts);
+alter table public.registers enable row level security;
+alter table public.registers replica identity full;
+drop policy if exists "uyeler okur"     on public.registers;
+drop policy if exists "uyeler ekler"    on public.registers;
+drop policy if exists "uyeler gunceller" on public.registers;
+drop policy if exists "sahip siler"     on public.registers;
+create policy "uyeler okur"      on public.registers for select to authenticated using (public.is_member(business_id));
+create policy "uyeler ekler"     on public.registers for insert to authenticated with check (public.is_member(business_id));
+create policy "uyeler gunceller" on public.registers for update to authenticated using (public.is_member(business_id)) with check (public.is_member(business_id));
+-- Açık kasa (current) kapanınca geçmişe taşınır ve silinir: çalışan yalnızca 'current' satırını silebilir.
+create policy "sahip siler"      on public.registers for delete to authenticated using (public.is_owner(business_id) or (id = 'current' and public.is_member(business_id)));
+revoke all on public.registers from anon;
+grant select, insert, update, delete on public.registers to authenticated;
+drop trigger if exists touch on public.registers;
+create trigger touch before insert or update on public.registers for each row execute function public.touch_row();
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'registers') then
+    alter publication supabase_realtime add table public.registers;
+  end if;
+end $$;

@@ -8,6 +8,7 @@
  *   purchases/{id}    malzeme alımı: {id,ts,lines:[{ing,name,packs,packPrice,qty,total}],total}
  *   expenses/{id}     diğer gider: {id,ts,cat,amount,note}
  *   settings/main     {id,tableCount,sampleNote}
+ *   registers/current açık kasa: {openedAt,openedBy,openingCash,movements:[...]};  registers/r_<ms> kapanmış kasalar
  */
 window.Store = (() => {
   const S = {
@@ -15,6 +16,7 @@ window.Store = (() => {
     db: null,
     ing: new Map(), prod: new Map(), tables: new Map(),
     settings: { tableCount: 10 },
+    register: null,               // açık kasa oturumu (registers/current) ya da null
     online: false,
   };
   const subs = new Set();
@@ -71,12 +73,14 @@ window.Store = (() => {
     const path = `${col}/${data.id}`;
     const map = mapFor(col); if (map) map.set(data.id, data);
     if (col === 'settings' && data.id === 'main') S.settings = { ...S.settings, ...data };
+    if (col === 'registers' && data.id === 'current') S.register = data;
     pending.set(path, { op: 'set', data: JSON.parse(JSON.stringify(data)) }); pump(path); emit();
   }
   function remove(col, id) {
     if (!S.db) return;
     const path = `${col}/${id}`;
     mapFor(col)?.delete(id);
+    if (col === 'registers' && id === 'current') S.register = null;
     pending.set(path, { op: 'del' }); pump(path); emit();
   }
   const mapFor = col => ({ ingredients: S.ing, products: S.prod, tables: S.tables })[col];
@@ -140,6 +144,10 @@ window.Store = (() => {
     if (!db) { S.status = 'nodb'; clearTimeout(bootTimer); emit(); return; }
     S.db = db;
     listen('ingredients', S.ing); listen('products', S.prod); listen('tables', S.tables);
+    db.doc('registers/current').onSnapshot(s => {
+      if (!dirty('registers/current')) S.register = s.exists ? { ...s.data(), id: 'current' } : null;
+      emit();
+    }, e => console.error('kasa', e));
     db.doc('settings/main').onSnapshot(s => {
       if (s.exists && !dirty('settings/main')) S.settings = { tableCount: 10, ...s.data() };
       emit();

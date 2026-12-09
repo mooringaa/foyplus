@@ -68,6 +68,7 @@ window.DemoSupabase = () => {
             hit.forEach(r => Object.assign(r, clone(st.patch))); persist(); return { data: null, error: null };
           }
           if (st.op === 'delete') {
+            if (table === 'registers') hit = hit.filter(r => isOwnerOf(r.business_id) || r.id === 'current');
             hit.forEach(r => { rows.splice(rows.indexOf(r), 1); fire(table, 'DELETE', null, r); });
             persist(); return { data: null, error: null };
           }
