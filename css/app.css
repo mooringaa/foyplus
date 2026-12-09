@@ -487,3 +487,10 @@ body:has(.sheet-wrap:not([hidden])) .toast.show{transform:translate(-50%,0)}
 .mv-x{flex:none;width:36px;height:36px;font-size:16px;border-radius:10px}
 .mv-list li.del{opacity:.6}.mv-list li.del .grow b,.mv-list li.del .mv-amt{text-decoration:line-through}
 .mv-del{color:var(--coral)}
+.kc-close{margin-left:auto}
+.rs{display:grid;background:var(--panel);border-radius:14px;padding:6px 16px}
+.rs-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.rs-row:first-child{border-top:0}
+.rs-row.sum b{font-size:17px}
+.rs-row.diff b{font-size:20px}
+.rs-row.diff.ok b{color:var(--ok)}.rs-row.diff.short b{color:var(--coral)}

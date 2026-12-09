@@ -96,6 +96,67 @@ window.Register = (() => {
       </li>`).join('')}</ul>`;
   }
 
+  /* ---------- kapanış (kör sayım: beklenen tutar sayımdan önce gösterilmez) ---------- */
+  const openTables = () => [...S.tables.values()].filter(t => (t.items || []).some(l => l.qty > 0))
+    .sort((a, b) => a.no - b.no).map(t => ({ no: t.no, total: t.items.reduce((a, l) => a + (l.price || 0) * l.qty, 0) }));
+
+  function closeRegister() {
+    const r = S.register; if (!r) return;
+    const ot = openTables();
+    const b = App.sheet('Kasayı kapat', `
+      ${ot.length ? `<p class="note warn" style="margin:0;display:block"><b>${ot.length} masa hâlâ açık</b> (${ot.map(t => 'Masa ' + t.no).join(', ')}). Yine de kapatabilirsiniz; açık masalar rapora yazılır.</p>` : ''}
+      <label class="f"><span>Kasada sayılan nakit (₺)</span><input id="c-count" type="number" inputmode="decimal" min="0" step="any" placeholder="Kasadaki tüm nakdi sayın"></label>
+      <label class="f"><span>Yarına kasada bırakılan (₺)</span><input id="c-left" type="number" inputmode="decimal" min="0" step="any" value="${+r.openingCash || ''}" placeholder="ör. 500"></label>
+      <p class="small muted" style="margin:0" id="c-take"></p>
+      <label class="f"><span>Not (isteğe bağlı)</span><input id="c-note" maxlength="120" placeholder="ör. 1 masa ertesi gün ödeyecek"></label>
+      <p class="auth-err" id="c-err" role="alert"></p>
+      <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="c-go">Kasayı kapat</button></div>`);
+    const cnt = b.querySelector('#c-count'), left = b.querySelector('#c-left'), go = b.querySelector('#c-go'), take = b.querySelector('#c-take');
+    const upd = () => { const c = n(cnt.value), l = n(left.value); take.innerHTML = isFinite(c) && isFinite(l) && l <= c ? `Kasadan alınacak: <b class="money">${tl(c - l)}</b>` : ''; };
+    cnt.oninput = left.oninput = upd; cnt.focus();
+    go.onclick = async () => {
+      const c = n(cnt.value), l = n(left.value), err = b.querySelector('#c-err');
+      if (!isFinite(c) || c < 0) return err.textContent = 'Kasada saydığınız nakdi girin.';
+      if (!isFinite(l) || l < 0) return err.textContent = 'Kasada bırakılan tutarı girin (hiç yoksa 0).';
+      if (l > c) return err.textContent = 'Bırakılan tutar sayılan nakitten fazla olamaz.';
+      const cur = S.register; if (!cur) { App.closeSheet(); return toast('Kasa zaten kapatılmış'); }
+      go.disabled = true;
+      const now = Date.now(), r2 = x => Math.round(x * 100) / 100;
+      const rec = { ...cur, id: 'r_' + cur.openedAt, ts: now, closedAt: now, closedBy: me(),
+        countedCash: r2(c), leftInDrawer: r2(l), takenOut: r2(c - l), openTables: ot, closeNote: b.querySelector('#c-note').value.trim() };
+      save('registers', rec);
+      Store.remove('registers', 'current');
+      App.closeSheet();
+      if (isOwner()) resultSheet(rec); else toast('Kasa kapatıldı ✓');
+    };
+  }
+
+  /* yöneticiye kapanış sonucu: beklenen nakit = açılış + nakit satış + giriş − çıkış */
+  async function cashSales(rec) {
+    const orders = await Store.range('orders', rec.openedAt, rec.closedAt + 1);
+    return orders.filter(o => !o.historical && o.payment === 'nakit').reduce((a, o) => a + (+o.total || 0), 0);
+  }
+  async function resultSheet(rec) {
+    let sales = null; try { sales = await cashSales(rec); } catch (e) { console.warn(e); }
+    const inn = sumMv(rec, 'in'), out = sumMv(rec, 'out');
+    const exp = sales == null ? null : Math.round(((+rec.openingCash || 0) + sales + inn - out) * 100) / 100;
+    const diff = exp == null ? null : Math.round((rec.countedCash - exp) * 100) / 100;
+    const row = (k, v, cls = '') => `<div class="rs-row ${cls}"><span>${k}</span><b class="money">${v}</b></div>`;
+    App.sheet('Kasa kapatıldı', `
+      <div class="rs">
+        ${row('Açılış nakdi', tl(rec.openingCash))}
+        ${row('Nakit satış', sales == null ? '—' : tl(sales))}
+        ${row('Para girişi', '+' + tl(inn))}
+        ${row('Para çıkışı', '−' + tl(out))}
+        ${row('Beklenen nakit', exp == null ? '—' : tl(exp), 'sum')}
+        ${row('Sayılan nakit', tl(rec.countedCash), 'sum')}
+        ${diff == null ? '' : row('Fark', (diff > 0 ? '+' : diff < 0 ? '−' : '') + tl(Math.abs(diff)), 'diff ' + (Math.abs(diff) < 0.01 ? 'ok' : diff < 0 ? 'short' : 'over'))}
+      </div>
+      ${diff != null && Math.abs(diff) >= 0.01 ? `<p class="small muted" style="margin:0">${diff < 0 ? 'Kasada beklenenden az para var (açık).' : 'Kasada beklenenden fazla para var.'}</p>` : ''}
+      <p class="small muted" style="margin:0">Kasadan alınan ${tl(rec.takenOut)} · yarına ${tl(rec.leftInDrawer)} bırakıldı${rec.openTables?.length ? ` · ${rec.openTables.length} masa açık kaldı` : ''}.</p>
+      <div class="sheet-foot"><button class="btn primary" data-close>Tamam</button></div>`);
+  }
+
   /* masaya ilk ürün girilirken kasa kapalıysa: önce aç, sonra devam */
   async function ensureOpen() {
     if (S.register) return true;
@@ -121,7 +182,7 @@ window.Register = (() => {
           <div><small>Para girişi</small><b class="money">${tl(sumMv(r, 'in'))}</b></div>
           <div><small>Para çıkışı</small><b class="money">${tl(sumMv(r, 'out'))}</b></div>
         </div>
-        <div class="kc-acts"><button class="btn" data-act="in">+ Para girişi</button><button class="btn" data-act="out">− Para çıkışı</button></div>
+        <div class="kc-acts"><button class="btn" data-act="in">+ Para girişi</button><button class="btn" data-act="out">− Para çıkışı</button><button class="btn primary kc-close" data-act="close">Kasayı kapat</button></div>
       </section>
       <section class="kasa-card">
         <div class="kc-head"><h2 style="margin:0;font-size:17px">Gün içi hareketler</h2>${isOwner() ? '' : `<span class="muted small">Yanlış girişi ${UNDO_MIN} dk içinde silebilirsiniz</span>`}</div>
@@ -138,6 +199,7 @@ window.Register = (() => {
       if (act === 'open') openSheet();
       else if (act === 'in' || act === 'out') moveSheet(act);
       else if (act === 'del') deleteMove(a.dataset.id);
+      else if (act === 'close') closeRegister();
     };
     clearTimeout(render.t);                                              // 20 dk dolunca sil düğmesi kaybolsun
     if (r && !isOwner()) render.t = setTimeout(() => App.current === 'kasa' && render(el), 60e3);
