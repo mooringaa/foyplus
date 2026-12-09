@@ -527,3 +527,18 @@ body:has(.sheet-wrap:not([hidden])) .toast.show{transform:translate(-50%,0)}
   .diff-short,.rs-row.diff.short b,.mv-amt.mv-out{color:#b00!important}
   body *{box-shadow:none!important}
 }
+/* masa kartı: başlık üstte, çizim ortada, durum altta — hepsi ortalı */
+.tcard{align-items:center;text-align:center}
+.tc-top{justify-content:center}
+.tc-art{position:relative;width:min(96px,62%);aspect-ratio:1;margin:6px auto 4px}
+.tc-art svg{width:100%;height:100%;display:block}
+.tc-art rect{fill:currentColor;opacity:.22}
+.tc-art rect.top{opacity:1;fill:var(--bg);stroke:currentColor;stroke-width:3;stroke-opacity:.45}
+.tc-led{position:absolute;right:26%;bottom:26%;width:12px;height:12px;border-radius:50%;background:#5fd39a;box-shadow:0 0 0 0 #5fd39a99;animation:led 1.6s ease-in-out infinite}
+.tc-led.busy{background:#f5c33b;box-shadow:0 0 0 0 #f5c33b99}
+@keyframes led{0%{opacity:1;box-shadow:0 0 0 0 currentColor}50%{opacity:.35}70%{box-shadow:0 0 0 7px transparent}100%{opacity:1}}
+.tc-led.free{color:#5fd39a88}.tc-led.busy{color:#f5c33b88}
+@media (prefers-reduced-motion:reduce){.tc-led{animation:none}}
+.tc-info{display:grid;justify-items:center;gap:3px;margin-top:auto}
+.tc-info .tc-total,.tc-info .tc-free{margin-top:0}
+.tcard .tc-info .badge{align-self:center;margin-top:4px}

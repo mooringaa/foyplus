@@ -174,13 +174,20 @@
     if (from < n) out.push({ name: 'Diğer', from, count: n - from });
     return out;
   }
+  /* üstten görünüm masa çizimi: kare masa + 4 sandalye; iç sağ alt köşede durum ışığı */
+  const tableArt = busy => `<div class="tc-art" aria-hidden="true"><svg viewBox="0 0 100 100">
+      <rect x="34" y="4" width="32" height="12" rx="5"/><rect x="34" y="84" width="32" height="12" rx="5"/>
+      <rect x="4" y="34" width="12" height="32" rx="5"/><rect x="84" y="34" width="12" height="32" rx="5"/>
+      <rect class="top" x="21" y="21" width="58" height="58" rx="9"/></svg>
+      <i class="tc-led ${busy ? 'busy' : 'free'}"></i></div>`;
   function card(t) {
         const st = STATE[t.state] ? t.state : 'empty', has = countOf(t);
-        return `<a class="tcard ${STATE[st].cls}" href="#masalar-${t.no}">
-          <div class="tc-top"><b>Masa ${t.no}</b>${has ? `<span class="tc-time">${since(t.openedAt)}</span>` : ''}</div>
-          ${has ? `<div class="tc-total money">${tl(totalOf(t))}</div><div class="tc-meta">${countOf(t)} ürün · ${STATE[st].label}</div><span class="badge unpaid">Hesap alınmadı</span>`
-            : st === 'paid' ? `<div class="tc-total money">${tl(t.lastTotal)}</div><div class="tc-meta">${t.lastPayment === 'kart' ? 'Kart' : 'Nakit'} · ${since(t.paidAt)} önce</div><span class="badge ok">Hesap alındı ✓</span>`
-            : '<div class="tc-free">Boş</div>'}
+        return `<a class="tcard ${STATE[st].cls}" href="#masalar-${t.no}" aria-label="Masa ${t.no}, ${has ? 'dolu' : 'boş'}">
+          <div class="tc-top"><b>Masa ${t.no}</b></div>
+          ${tableArt(has)}
+          <div class="tc-info">${has ? `<div class="tc-total money">${tl(totalOf(t))}</div><div class="tc-meta">Dolu · ${countOf(t)} ürün · ${since(t.openedAt)}${st === 'paused' ? ' · Duraklatıldı' : ''}</div><span class="badge unpaid">Hesap alınmadı</span>`
+            : st === 'paid' ? `<div class="tc-free">Boş</div><div class="tc-meta">Son hesap ${tl(t.lastTotal)} · ${t.lastPayment === 'kart' ? 'Kart' : 'Nakit'} · ${since(t.paidAt)} önce</div>`
+            : '<div class="tc-free">Boş</div>'}</div>
         </a>`;
   }
 
