@@ -2,7 +2,7 @@
 window.App = (() => {
   const { S, on, esc } = Store;
   const views = {};           // name -> {render(el), live?:bool, enter?()}
-  const ORDER = ['masalar', 'menu', 'stok', 'analiz', 'fisler', 'ayarlar'];
+  const ORDER = ['masalar', 'menu', 'stok', 'kasa', 'analiz', 'fisler', 'ayarlar'];
   const OWNER_ONLY = ['analiz', 'fisler'];        // çalışan göremez: ciro, kâr, geçmiş fişler
   let current = null;
 

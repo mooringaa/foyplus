@@ -31,6 +31,7 @@
 
   /* ---------- sipariş işlemleri ---------- */
   function addItem(no, p, variant = '') {
+    if (!S.register) { Register.ensureOpen().then(ok => ok && addItem(no, p, variant)); return; }   // kasa kapalıysa önce aç
     const t = clone(getTable(no));
     const k = p.id + '|' + variant;
     let line = t.items.find(l => l.k === k);
@@ -159,7 +160,7 @@
       <div class="view-head">
         <div class="grow"><h1>Masalar</h1>
           <p>${openT.length ? `${openT.length} açık masa · <b class="money">${tl(waiting)}</b> hesabı alınmadı` : 'Açık masa yok'}${today.loaded && Auth.role !== 'staff' ? ` · bugün <b class="money">${tl(today.total)}</b> ciro, ${today.count} fiş` : ''}</p></div>
-        <button class="btn" data-act="settings">Masa sayısı: ${n}</button>
+        <div class="head-acts">${window.Register?.chip() || ''}<button class="btn" data-act="settings">Masa sayısı: ${n}</button></div>
       </div>
       <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>
       ${groups().map(g => `${g.name ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.count} masa</span></h3>` : ''}
@@ -235,6 +236,7 @@
     const a = e.target.closest('[data-act],[data-pid],[data-q],[data-cat]'); if (!a) return;
     if (a.dataset.pid) {
       const p = S.prod.get(a.dataset.pid); if (!p) return;
+      if (!S.register) { Register.ensureOpen().then(ok => { if (ok) (p.variants || []).length ? pickVariant(no, p) : addItem(no, p); }); return; }
       (p.variants || []).length ? pickVariant(no, p) : addItem(no, p);
       a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop');
       return;
