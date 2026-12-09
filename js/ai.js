@@ -9,6 +9,7 @@ window.FoyAI = (() => {
   async function json(prompt, { images = [] } = {}) {
     const sb = window.FOY_SB;
     if (!sb) throw Object.assign(new Error('oturum yok'), { code: 'not_granted' });
+    if (window.Legal && !Legal.hasReceiptConsent(Auth.user)) throw Object.assign(new Error('açık rıza yok'), { code: 'no_consent' });
     const imgs = await Promise.all(images.map(async b => ({ type: b.type || 'image/jpeg', data: await toB64(b) })));
     const { data, error } = await sb.functions.invoke('read-receipt', { body: { prompt, images: imgs } });
     if (error) {

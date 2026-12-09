@@ -78,6 +78,10 @@
           <p class="auth-err" id="p-err" role="alert"></p>
           <div class="set-actions"><button class="btn primary" type="submit">Şifreyi değiştir</button><button class="btn" type="button" data-act="logout">Çıkış yap</button></div>
         </form>
+        ${window.Legal ? `<div class="set-legal">
+          <p class="small" style="margin:0"><b>Kişisel veriler:</b> <button type="button" class="linkish" data-legal="aydinlatma">KVKK Aydınlatma Metni</button> · <button type="button" class="linkish" data-legal="riza">Açık Rıza Metni</button></p>
+          <label class="chk"><input type="checkbox" id="s-riza" ${Legal.hasReceiptConsent(u) ? 'checked' : ''}> <span>Fiş fotoğraflarımın okunması için yurt dışına aktarılmasına açık rıza veriyorum (isteğe bağlı, istediğiniz zaman geri alabilirsiniz).</span></label>
+        </div>` : ''}
       </section>
 
       <section class="set owner-only" id="s-veri">
@@ -190,7 +194,19 @@
       toast('Şifre değiştirildi');
     };
 
+    const rz = el.querySelector('#s-riza');
+    if (rz) rz.onchange = async () => {
+      rz.disabled = true;
+      const val = rz.checked ? { version: Legal.VERSION, at: new Date().toISOString(), given: true } : { given: false, withdrawnAt: new Date().toISOString() };
+      const { data, error } = await sb().auth.updateUser({ data: { acik_riza_fis: val } });
+      rz.disabled = false;
+      if (error) { rz.checked = !rz.checked; return toast('Kaydedilemedi'); }
+      if (Auth.user) Auth.user.user_metadata = data?.user?.user_metadata || { ...(Auth.user.user_metadata || {}), acik_riza_fis: val };
+      toast(rz.checked ? 'Açık rıza kaydedildi' : 'Açık rıza geri alındı');
+    };
+
     el.onclick = e => {
+      const lg = e.target.closest('[data-legal]'); if (lg) return Legal.show(lg.dataset.legal);
       const cp = e.target.closest('[data-copy]'); if (cp) return copy(cp.dataset.copy);
       const rv = e.target.closest('[data-revoke]'); if (rv) return revoke(rv.dataset.revoke, rv.dataset.label);
       const a = e.target.closest('[data-act]'); if (!a) return;

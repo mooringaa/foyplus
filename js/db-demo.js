@@ -85,12 +85,12 @@ window.DemoSupabase = () => {
   const emitAuth = (ev, s) => setTimeout(() => listeners.forEach(cb => cb(ev, s)), 0);
   const auth = {
     onAuthStateChange(cb) { listeners.add(cb); setTimeout(() => cb('INITIAL_SESSION', load().session), 0); return { data: { subscription: { unsubscribe: () => listeners.delete(cb) } } }; },
-    async signUp({ email, password }) {
+    async signUp({ email, password, options = {} }) {
       await wait(300);
       email = String(email).toLowerCase();
       if (load().users.some(u => u.email === email)) return { data: {}, error: { message: 'User already registered' } };
       if (String(password).length < 8) return { data: {}, error: { message: 'Password should be at least 8 characters' } };
-      const user = { id: uuid(), email, created_at: new Date().toISOString() };
+      const user = { id: uuid(), email, created_at: new Date().toISOString(), user_metadata: options.data || {} };
       load().users.push({ ...user, pw: await hash(email + ':' + password) });
       mem.session = { user }; persist(); emitAuth('SIGNED_IN', mem.session);
       return { data: { user, session: mem.session }, error: null };

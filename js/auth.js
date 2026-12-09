@@ -67,12 +67,14 @@ window.Auth = (() => {
         <div class="meter" aria-hidden="true"><i id="a-meter"></i></div>
         <p class="small muted" id="a-hint" style="margin:-6px 0 0">En az 8 karakter; harf ve rakam karışık olsun.</p>
         <label class="f"><span>Şifre (tekrar)</span><input id="a-pass2" type="password" autocomplete="new-password" required></label>
+        ${window.Legal?.signupBoxes() || ''}
         <p class="auth-err" id="a-err" role="alert"></p>
         <button class="btn primary big" type="submit">Hesap oluştur</button>
         <p class="small muted" style="margin:0;text-align:center">Kayıttan sonra işletmenizi birkaç adımda kuracağız.</p>
       </form>`}`);
     const q = s => c.querySelector(s), err = q('#a-err');
     c.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => entry(b.dataset.mode));
+    c.querySelectorAll('[data-legal]').forEach(b => b.onclick = e => { e.preventDefault(); Legal.show(b.dataset.legal); });
     c.querySelectorAll('.pw-eye').forEach(b => b.onclick = () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'Gizle' : 'Göster'; b.setAttribute('aria-label', show ? 'Şifreyi gizle' : 'Şifreyi göster'); });
     q('#a-email').focus();
     if (mode === 'signup') q('#a-pass').oninput = () => {
@@ -91,11 +93,12 @@ window.Auth = (() => {
       if (mode === 'signup') {
         if (password.length < 8) return err.textContent = 'Şifre en az 8 karakter olmalı.';
         if (password !== q('#a-pass2').value) return err.textContent = 'Şifreler aynı değil.';
+        if (window.Legal && !q('#a-kvkk').checked) return err.textContent = 'Devam etmek için KVKK Aydınlatma Metni\'ni okuyup kutuyu işaretleyin.';
       }
       const btn = q('[type=submit]'); btn.disabled = true; busy = true;
       const { data, error } = mode === 'login'
         ? await sb.auth.signInWithPassword({ email, password })
-        : await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+        : await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: window.Legal ? Legal.consentMeta(q('#a-riza').checked) : {} } });
       btn.disabled = false; busy = false;
       if (error) { err.textContent = tr(error); return; }
       if (mode === 'signup' && !data?.session) verifySent(email);   // e-posta doğrulaması açıksa

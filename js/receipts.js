@@ -62,8 +62,8 @@ Kurallar:
         } catch (e) {
           console.error(e);
           j.status = 'error'; j.d = blank();
-          j.msg = e?.code === 'not_granted' ? 'Fiş okuma servisine erişilemedi. Fişi elle girebilirsiniz.' : e?.code === 'rate_limited' ? 'Çok fazla istek; biraz bekleyip "Tekrar oku"ya basın.' : 'Okuma sırasında hata oluştu.';
-          if (e?.code === 'rate_limited' || e?.code === 'not_granted') { redraw(); break; }
+          j.msg = e?.code === 'no_consent' ? 'Fiş okuma için Ayarlar → Hesap bölümünden açık rıza vermeniz gerekiyor. Fişi elle de girebilirsiniz.' : e?.code === 'not_granted' ? 'Fiş okuma servisine erişilemedi. Fişi elle girebilirsiniz.' : e?.code === 'rate_limited' ? 'Çok fazla istek; biraz bekleyip "Tekrar oku"ya basın.' : 'Okuma sırasında hata oluştu.';
+          if (e?.code === 'rate_limited' || e?.code === 'not_granted' || e?.code === 'no_consent') { redraw(); break; }
         }
         redraw();
       }
