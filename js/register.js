@@ -9,6 +9,11 @@ window.Register = (() => {
   const day = ts => new Date(ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' });
   const me = () => Auth.user?.email || '';
   const who = e => esc(String(e || '').split('@')[0]);
+  const isOwner = () => Auth.role !== 'staff';
+  const UNDO_MIN = 20;                                                   // giren kişi bu kadar dakika içinde silebilir
+  const live = r => (r?.movements || []).filter(m => !m.deletedAt);
+  const sumMv = (r, type) => live(r).filter(m => m.type === type).reduce((a, m) => a + (+m.amount || 0), 0);
+  const canDelete = m => !m.deletedAt && (isOwner() || (m.by === me() && Date.now() - m.ts < UNDO_MIN * 60e3));
 
   /* ---------- devir önerisi: son kapanışta kasada bırakılan tutar ---------- */
   async function lastClosed() {
@@ -44,6 +49,53 @@ window.Register = (() => {
     });
   }
 
+  /* ---------- gün içi para girişi / çıkışı ---------- */
+  function moveSheet(type) {
+    const inn = type === 'in';
+    const b = App.sheet(inn ? 'Para girişi' : 'Para çıkışı', `
+      <label class="f"><span>Tutar (₺)</span><input id="m-amt" type="number" inputmode="decimal" min="0" step="any" placeholder="ör. 200"></label>
+      <label class="f"><span>Not</span><input id="m-note" maxlength="80" placeholder="${inn ? 'ör. bozuk para eklendi' : 'ör. tedarikçiye ödeme, market'}"></label>
+      <p class="auth-err" id="m-err" role="alert"></p>
+      <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="m-go">${inn ? 'Girişi kaydet' : 'Çıkışı kaydet'}</button></div>`);
+    const amt = b.querySelector('#m-amt'), note = b.querySelector('#m-note'), go = b.querySelector('#m-go');
+    amt.focus();
+    [amt, note].forEach(i => i.onkeydown = e => { if (e.key === 'Enter') go.click(); });
+    go.onclick = () => {
+      const v = n(amt.value), t = note.value.trim(), err = b.querySelector('#m-err');
+      if (!isFinite(v) || v <= 0) return err.textContent = 'Tutarı girin.';
+      if (!t) return err.textContent = 'Kısa bir not yazın (ne için?).';
+      const r = S.register; if (!r) { App.closeSheet(); return toast('Kasa kapalı'); }
+      const now = Date.now();
+      const m = { id: 'm' + now.toString(36) + Math.random().toString(36).slice(2, 5), ts: now, type, amount: Math.round(v * 100) / 100, note: t, by: me() };
+      save('registers', { ...r, ts: now, movements: [...(r.movements || []), m] });
+      App.closeSheet(); toast(`${inn ? 'Giriş' : 'Çıkış'} kaydedildi · ${tl(v)}`);
+    };
+  }
+
+  async function deleteMove(id) {
+    const r = S.register, m = r?.movements?.find(x => x.id === id);
+    if (!m) return;
+    if (!canDelete(m)) return toast(`Sadece kendi girdiğiniz hareketi ${UNDO_MIN} dakika içinde silebilirsiniz`);
+    const txt = `${m.type === 'in' ? 'Giriş' : 'Çıkış'} · ${tl(m.amount)} · ${m.note}` + (isOwner() ? '' : ' — silinen hareket yöneticiye görünür.');
+    if (!await App.ask('Hareket silinsin mi?', txt, 'Sil', true)) return;
+    const cur = S.register; if (!cur) return;
+    const now = Date.now();
+    save('registers', { ...cur, ts: now, movements: cur.movements.map(x => x.id === id ? { ...x, deletedAt: now, deletedBy: me() } : x) });
+    toast('Hareket silindi');
+  }
+
+  function moveList(r) {
+    const all = (r.movements || []).filter(m => isOwner() || !m.deletedAt).slice().sort((a, b) => b.ts - a.ts);
+    if (!all.length) return '<p class="muted small" style="margin:0">Henüz para girişi/çıkışı yok.</p>';
+    return `<ul class="mv-list">${all.map(m => `
+      <li class="${m.deletedAt ? 'del' : ''}">
+        <span class="mv-ico mv-${m.type}">${m.type === 'in' ? '+' : '−'}</span>
+        <div class="grow"><b>${esc(m.note)}</b><small class="muted">${hm(m.ts)} · ${who(m.by)}${m.deletedAt ? ` · <span class="mv-del">${hm(m.deletedAt)}'de ${who(m.deletedBy)} sildi</span>` : ''}</small></div>
+        <b class="money mv-amt mv-${m.type}">${m.type === 'in' ? '+' : '−'}${tl(m.amount)}</b>
+        ${canDelete(m) ? `<button class="icon-btn mv-x" data-act="del" data-id="${esc(m.id)}" aria-label="Sil" title="Sil">×</button>` : '<span class="mv-x"></span>'}
+      </li>`).join('')}</ul>`;
+  }
+
   /* masaya ilk ürün girilirken kasa kapalıysa: önce aç, sonra devam */
   async function ensureOpen() {
     if (S.register) return true;
@@ -64,14 +116,31 @@ window.Register = (() => {
       ${r ? `
       <section class="kasa-card on">
         <div class="kc-head"><span class="kasa-chip on"><i></i>Kasa açık</span><span class="muted small">${hm(r.openedAt)} · ${who(r.openedBy)} açtı</span></div>
-        <div class="kc-figs"><div><small>Açılış nakdi</small><b class="money">${tl(r.openingCash)}</b></div></div>
+        <div class="kc-figs">
+          <div><small>Açılış nakdi</small><b class="money">${tl(r.openingCash)}</b></div>
+          <div><small>Para girişi</small><b class="money">${tl(sumMv(r, 'in'))}</b></div>
+          <div><small>Para çıkışı</small><b class="money">${tl(sumMv(r, 'out'))}</b></div>
+        </div>
+        <div class="kc-acts"><button class="btn" data-act="in">+ Para girişi</button><button class="btn" data-act="out">− Para çıkışı</button></div>
+      </section>
+      <section class="kasa-card">
+        <div class="kc-head"><h2 style="margin:0;font-size:17px">Gün içi hareketler</h2>${isOwner() ? '' : `<span class="muted small">Yanlış girişi ${UNDO_MIN} dk içinde silebilirsiniz</span>`}</div>
+        ${moveList(r)}
       </section>` : `
       <section class="kasa-card">
         <div class="kc-head"><span class="kasa-chip"><i></i>Kasa kapalı</span></div>
         <p class="muted" style="margin:0">Güne başlarken kasayı açın. Masaya ilk ürünü girdiğinizde de açılış sorulur.</p>
         <div><button class="btn primary" data-act="open">Kasayı aç</button></div>
       </section>`}`;
-    el.onclick = e => { const a = e.target.closest('[data-act]'); if (a?.dataset.act === 'open') openSheet(); };
+    el.onclick = e => {
+      const a = e.target.closest('[data-act]'); if (!a) return;
+      const act = a.dataset.act;
+      if (act === 'open') openSheet();
+      else if (act === 'in' || act === 'out') moveSheet(act);
+      else if (act === 'del') deleteMove(a.dataset.id);
+    };
+    clearTimeout(render.t);                                              // 20 dk dolunca sil düğmesi kaybolsun
+    if (r && !isOwner()) render.t = setTimeout(() => App.current === 'kasa' && render(el), 60e3);
   }
 
   App.register('kasa', { live: true, render });
