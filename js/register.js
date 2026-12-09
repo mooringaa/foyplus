@@ -127,34 +127,111 @@ window.Register = (() => {
       save('registers', rec);
       Store.remove('registers', 'current');
       App.closeSheet();
-      if (isOwner()) resultSheet(rec); else toast('Kasa kapatıldı ✓');
+      if (isOwner()) { hist.extra = rec; hist.state = 'idle'; resultSheet(rec); } else toast('Kasa kapatıldı ✓');
     };
   }
 
-  /* yöneticiye kapanış sonucu: beklenen nakit = açılış + nakit satış + giriş − çıkış */
-  async function cashSales(rec) {
-    const orders = await Store.range('orders', rec.openedAt, rec.closedAt + 1);
-    return orders.filter(o => !o.historical && o.payment === 'nakit').reduce((a, o) => a + (+o.total || 0), 0);
+  /* ---------- gün sonu hesapları (sadece yönetici: siparişleri okuyabilen) ---------- */
+  const r2 = x => Math.round(x * 100) / 100;
+  const inDay = (rec, orders) => orders.filter(o => !o.historical && o.ts >= rec.openedAt && o.ts <= rec.closedAt);
+  function summary(rec, allOrders) {
+    const os = allOrders ? inDay(rec, allOrders) : null;
+    const by = p => os.filter(o => o.payment === p).reduce((a, o) => a + (+o.total || 0), 0);
+    const cash = os ? by('nakit') : null, inn = sumMv(rec, 'in'), out = sumMv(rec, 'out');
+    const expected = os ? r2((+rec.openingCash || 0) + cash + inn - out) : null;
+    const diff = expected == null || rec.countedCash == null ? null : r2(rec.countedCash - expected);
+    if (!os) return { cash, inn, out, expected, diff };
+    const revenue = os.reduce((a, o) => a + (+o.total || 0), 0);
+    const items = new Map(), hours = new Map();
+    for (const o of os) {
+      const h = new Date(o.ts).getHours(); hours.set(h, (hours.get(h) || 0) + (+o.total || 0));
+      for (const l of o.items || []) {
+        const k = (l.name || '?') + '|' + (l.variant || ''), x = items.get(k) || { name: l.name, variant: l.variant, qty: 0, rev: 0 };
+        x.qty += l.qty || 0; x.rev += (l.price || 0) * (l.qty || 0); items.set(k, x);
+      }
+    }
+    const hs = [...hours.keys()];
+    const hourly = hs.length ? Array.from({ length: Math.max(...hs) - Math.min(...hs) + 1 }, (_, i) => { const h = Math.min(...hs) + i; return { h, rev: hours.get(h) || 0 }; }) : [];
+    return { cash, inn, out, expected, diff, revenue: r2(revenue), card: r2(by('kart')), other: r2(revenue - cash - by('kart')),
+      discount: r2(os.reduce((a, o) => a + (+o.discount || 0), 0)), count: os.length, avg: os.length ? r2(revenue / os.length) : 0,
+      products: [...items.values()].sort((a, b) => b.qty - a.qty || b.rev - a.rev), hourly };
   }
-  async function resultSheet(rec) {
-    let sales = null; try { sales = await cashSales(rec); } catch (e) { console.warn(e); }
-    const inn = sumMv(rec, 'in'), out = sumMv(rec, 'out');
-    const exp = sales == null ? null : Math.round(((+rec.openingCash || 0) + sales + inn - out) * 100) / 100;
-    const diff = exp == null ? null : Math.round((rec.countedCash - exp) * 100) / 100;
-    const row = (k, v, cls = '') => `<div class="rs-row ${cls}"><span>${k}</span><b class="money">${v}</b></div>`;
-    App.sheet('Kasa kapatıldı', `
-      <div class="rs">
+  const sign = d => (d > 0 ? '+' : d < 0 ? '−' : '') + tl(Math.abs(d));
+  const diffCls = d => Math.abs(d) < 0.01 ? 'ok' : d < 0 ? 'short' : 'over';
+  const row = (k, v, cls = '') => `<div class="rs-row ${cls}"><span>${k}</span><b class="money">${v}</b></div>`;
+  function cashBlock(rec, sm) {
+    return `<div class="rs">
         ${row('Açılış nakdi', tl(rec.openingCash))}
-        ${row('Nakit satış', sales == null ? '—' : tl(sales))}
-        ${row('Para girişi', '+' + tl(inn))}
-        ${row('Para çıkışı', '−' + tl(out))}
-        ${row('Beklenen nakit', exp == null ? '—' : tl(exp), 'sum')}
+        ${row('Nakit satış', sm.cash == null ? '—' : tl(sm.cash))}
+        ${row('Para girişi', '+' + tl(sm.inn))}
+        ${row('Para çıkışı', '−' + tl(sm.out))}
+        ${row('Beklenen nakit', sm.expected == null ? '—' : tl(sm.expected), 'sum')}
         ${row('Sayılan nakit', tl(rec.countedCash), 'sum')}
-        ${diff == null ? '' : row('Fark', (diff > 0 ? '+' : diff < 0 ? '−' : '') + tl(Math.abs(diff)), 'diff ' + (Math.abs(diff) < 0.01 ? 'ok' : diff < 0 ? 'short' : 'over'))}
-      </div>
-      ${diff != null && Math.abs(diff) >= 0.01 ? `<p class="small muted" style="margin:0">${diff < 0 ? 'Kasada beklenenden az para var (açık).' : 'Kasada beklenenden fazla para var.'}</p>` : ''}
+        ${sm.diff == null ? '' : row('Fark', sign(sm.diff), 'diff ' + diffCls(sm.diff))}
+      </div>`;
+  }
+
+  /* geçmiş kapanışlar ve o günlerin siparişleri (son 90 gün) — canlı ekran için önbellek */
+  const hist = { state: 'idle', list: [], orders: [], extra: null };   // extra: az önce kapatılan (sunucuya yazılması sürerken de listede olsun)
+  async function loadHist() {
+    if (!isOwner() || hist.state === 'loading') return;
+    hist.state = 'loading';
+    try {
+      const from = Date.now() - 90 * 864e5;
+      const list = (await Store.range('registers', from, Date.now() + 864e5)).filter(r => r.id !== 'current' && r.closedAt).sort((a, b) => b.closedAt - a.closedAt);
+      const minOpen = Math.min(Date.now(), ...list.map(r => r.openedAt), hist.extra?.openedAt ?? Infinity);
+      hist.orders = list.length || hist.extra ? await Store.range('orders', minOpen, Date.now() + 1) : [];
+      if (hist.extra && !list.some(r => r.id === hist.extra.id)) list.unshift(hist.extra);
+      hist.list = list; hist.state = 'ok';
+    } catch (e) { console.warn(e); hist.state = 'err'; }
+    Store.emit();
+  }
+
+  async function resultSheet(rec) {
+    let orders = null; try { orders = await Store.range('orders', rec.openedAt, rec.closedAt + 1); } catch (e) { console.warn(e); }
+    const sm = summary(rec, orders);
+    App.sheet('Kasa kapatıldı', `
+      ${cashBlock(rec, sm)}
+      ${sm.diff != null && Math.abs(sm.diff) >= 0.01 ? `<p class="small muted" style="margin:0">${sm.diff < 0 ? 'Kasada beklenenden az para var (açık).' : 'Kasada beklenenden fazla para var.'}</p>` : ''}
       <p class="small muted" style="margin:0">Kasadan alınan ${tl(rec.takenOut)} · yarına ${tl(rec.leftInDrawer)} bırakıldı${rec.openTables?.length ? ` · ${rec.openTables.length} masa açık kaldı` : ''}.</p>
-      <div class="sheet-foot"><button class="btn primary" data-close>Tamam</button></div>`);
+      <div class="sheet-foot"><button class="btn" data-close>Tamam</button><a class="btn primary" href="#kasa-${esc(rec.id)}" data-close>Gün sonu raporu</a></div>`);
+  }
+
+  /* ---------- gün sonu raporu (#kasa-r_<açılış>) ---------- */
+  function reportHtml(rec) {
+    const sm = summary(rec, hist.orders);
+    const maxH = Math.max(1, ...sm.hourly.map(x => x.rev));
+    const mv = (rec.movements || []).slice().sort((a, b) => a.ts - b.ts);
+    const fig = (k, v) => `<div><small>${k}</small><b class="money">${v}</b></div>`;
+    return `
+      <div class="view-head"><div class="grow"><a class="small linkish" href="#kasa">← Kasa</a><h1>Gün sonu raporu</h1>
+        <p>${esc(day(rec.openedAt))} · ${hm(rec.openedAt)} (${who(rec.openedBy)}) → ${new Date(rec.closedAt).toDateString() !== new Date(rec.openedAt).toDateString() ? esc(day(rec.closedAt)) + ' ' : ''}${hm(rec.closedAt)} (${who(rec.closedBy)})</p></div></div>
+      <div class="rep">
+        <section class="kasa-card"><h2 class="rep-h">Kasa özeti</h2>${cashBlock(rec, sm)}
+          <p class="small muted" style="margin:0">Kasadan alınan <b class="money">${tl(rec.takenOut)}</b> · yarına bırakılan <b class="money">${tl(rec.leftInDrawer)}</b></p>
+          ${rec.closeNote ? `<p class="note" style="margin:0;display:block"><b>Not:</b> ${esc(rec.closeNote)}</p>` : ''}</section>
+        <section class="kasa-card"><h2 class="rep-h">Ciro ve ödeme</h2>
+          <div class="kc-figs">${fig('Ciro', tl(sm.revenue))}${fig('Nakit', tl(sm.cash))}${fig('Kart', tl(sm.card))}${sm.other ? fig('Diğer', tl(sm.other)) : ''}</div>
+          <div class="kc-figs sm">${fig('Fiş', sm.count)}${fig('Ortalama fiş', tl(sm.avg))}${fig('İndirim', tl(sm.discount))}</div></section>
+        <section class="kasa-card"><h2 class="rep-h">Ürün satışları</h2>
+          ${sm.products.length ? `<ul class="rep-list">${sm.products.map(p => `<li><span class="grow">${esc(p.name)}${p.variant ? ` <span class="muted small">${esc(p.variant)}</span>` : ''}</span><span class="num">${p.qty} adet</span><b class="money">${tl(p.rev)}</b></li>`).join('')}</ul>` : '<p class="muted small" style="margin:0">Bu kasa gününde satış yok.</p>'}</section>
+        ${sm.hourly.length ? `<section class="kasa-card"><h2 class="rep-h">Saatlik satış</h2>
+          <div class="hours">${sm.hourly.map(x => `<div class="hr"><span class="num">${Store.pad(x.h)}:00</span><div class="hbar"><i style="width:${x.rev / maxH * 100}%"></i></div><span class="money small">${tl(x.rev)}</span></div>`).join('')}</div></section>` : ''}
+        <section class="kasa-card"><h2 class="rep-h">Para girişi / çıkışı</h2>
+          ${mv.length ? `<ul class="rep-list">${mv.map(m => `<li class="${m.deletedAt ? 'del' : ''}"><span class="grow">${esc(m.note)} <span class="muted small">${hm(m.ts)} · ${who(m.by)}${m.deletedAt ? ` · ${who(m.deletedBy)} sildi` : ''}</span></span><b class="money mv-amt mv-${m.type}">${m.type === 'in' ? '+' : '−'}${tl(m.amount)}</b></li>`).join('')}</ul>` : '<p class="muted small" style="margin:0">Hareket yok.</p>'}</section>
+        <section class="kasa-card"><h2 class="rep-h">Açık kalan masalar</h2>
+          ${rec.openTables?.length ? `<ul class="rep-list">${rec.openTables.map(t => `<li><span class="grow">Masa ${esc(t.no)}</span><b class="money">${tl(t.total)}</b></li>`).join('')}</ul>` : '<p class="muted small" style="margin:0">Kapanışta açık masa yoktu.</p>'}</section>
+      </div>`;
+  }
+
+  function histList() {
+    if (hist.state === 'loading' && !hist.list.length) return '<p class="muted small" style="margin:0">Yükleniyor…</p>';
+    if (hist.state === 'err') return '<p class="muted small" style="margin:0">Geçmiş yüklenemedi.</p>';
+    if (!hist.list.length) return '<p class="muted small" style="margin:0">Henüz kapanmış kasa yok.</p>';
+    return `<ul class="rep-list hist">${hist.list.map(r => { const sm = summary(r, hist.orders); return `
+      <li><a href="#kasa-${esc(r.id)}"><span class="grow"><b>${esc(day(r.openedAt))}</b><small class="muted">${hm(r.openedAt)}–${hm(r.closedAt)} · ${who(r.closedBy)} kapattı</small></span>
+        <span class="hist-fig"><small class="muted">Ciro</small><b class="money">${tl(sm.revenue)}</b></span>
+        <span class="hist-fig"><small class="muted">Fark</small><b class="money diff-${diffCls(sm.diff)}">${sm.diff == null ? '—' : sign(sm.diff)}</b></span></a></li>`; }).join('')}</ul>`;
   }
 
   /* masaya ilk ürün girilirken kasa kapalıysa: önce aç, sonra devam */
@@ -171,6 +248,15 @@ window.Register = (() => {
 
   /* ---------- Kasa ekranı ---------- */
   function render(el) {
+    const rid = location.hash.startsWith('#kasa-') ? decodeURIComponent(location.hash.slice(6)) : '';
+    if (rid && isOwner()) {
+      const rec = hist.list.find(x => x.id === rid);
+      if (rec) { el.innerHTML = reportHtml(rec); el.onclick = null; return; }
+      if (hist.state === 'idle') loadHist();
+      el.innerHTML = hist.state === 'ok' ? '<div class="empty">Rapor bulunamadı. <a href="#kasa">Kasa</a></div>' : '<div class="empty">Rapor yükleniyor…</div>';
+      return;
+    }
+    if (isOwner() && hist.state === 'idle') loadHist();
     const r = S.register;
     el.innerHTML = `
       <div class="view-head"><div class="grow"><h1>Kasa</h1><p>${r ? `${esc(day(r.openedAt))} · ${hm(r.openedAt)}'den beri açık` : 'Kasa şu an kapalı.'}</p></div></div>
@@ -192,7 +278,8 @@ window.Register = (() => {
         <div class="kc-head"><span class="kasa-chip"><i></i>Kasa kapalı</span></div>
         <p class="muted" style="margin:0">Güne başlarken kasayı açın. Masaya ilk ürünü girdiğinizde de açılış sorulur.</p>
         <div><button class="btn primary" data-act="open">Kasayı aç</button></div>
-      </section>`}`;
+      </section>`}
+      ${isOwner() ? `<section class="kasa-card"><div class="kc-head"><h2 class="rep-h">Geçmiş kapanışlar</h2><span class="muted small">Son 90 gün</span></div>${histList()}</section>` : ''}`;
     el.onclick = e => {
       const a = e.target.closest('[data-act]'); if (!a) return;
       const act = a.dataset.act;
@@ -205,6 +292,6 @@ window.Register = (() => {
     if (r && !isOwner()) render.t = setTimeout(() => App.current === 'kasa' && render(el), 60e3);
   }
 
-  App.register('kasa', { live: true, render });
+  App.register('kasa', { live: true, render, enter: () => { hist.state = 'idle'; } });
   return { ensureOpen, openSheet, chip };
 })();

@@ -494,3 +494,17 @@ body:has(.sheet-wrap:not([hidden])) .toast.show{transform:translate(-50%,0)}
 .rs-row.sum b{font-size:17px}
 .rs-row.diff b{font-size:20px}
 .rs-row.diff.ok b{color:var(--ok)}.rs-row.diff.short b{color:var(--coral)}
+.rep{display:grid;gap:0}
+.rep-h{margin:0;font-size:17px}
+.kc-figs.sm b{font-size:18px}
+.rep-list{list-style:none;margin:0;padding:0;display:grid}
+.rep-list li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.rep-list li:first-child{border-top:0}
+.rep-list li .grow{flex:1 1 0;min-width:0}
+.rep-list li .num{color:var(--muted);white-space:nowrap}
+.rep-list li.del{opacity:.6}.rep-list li.del .grow,.rep-list li.del .money{text-decoration:line-through}
+.rep-list.hist li{padding:0}
+.rep-list.hist a{display:flex;align-items:center;gap:14px;width:100%;padding:11px 0;color:inherit;text-decoration:none}
+.rep-list.hist a .grow{display:grid}
+.hist-fig{display:grid;text-align:end;min-width:64px}.hist-fig small{font-size:12px}
+.diff-ok{color:var(--ok)}.diff-short{color:var(--coral)}
