@@ -197,6 +197,38 @@ window.Register = (() => {
       <div class="sheet-foot"><button class="btn" data-close>Tamam</button><a class="btn primary" href="#kasa-${esc(rec.id)}" data-close>Gün sonu raporu</a></div>`);
   }
 
+  /* ---------- paylaşım metni (WhatsApp / mesaj) ---------- */
+  function reportText(rec) {
+    const sm = summary(rec, hist.orders), L = [];
+    const biz = Auth.business?.name || 'FöyPlus';
+    L.push(`*${biz} · Gün sonu raporu*`, `${day(rec.openedAt)} · ${hm(rec.openedAt)}–${hm(rec.closedAt)} (kapatan: ${String(rec.closedBy || '').split('@')[0]})`, '');
+    L.push('*Ciro ve ödeme*', `Ciro: ${tl(sm.revenue)}`, `Nakit: ${tl(sm.cash)} · Kart: ${tl(sm.card)}${sm.other ? ` · Diğer: ${tl(sm.other)}` : ''}`,
+      `Fiş: ${sm.count} · Ortalama: ${tl(sm.avg)}${sm.discount ? ` · İndirim: ${tl(sm.discount)}` : ''}`, '');
+    L.push('*Kasa*', `Açılış: ${tl(rec.openingCash)}`, `Nakit satış: ${tl(sm.cash)}`, `Para girişi: +${tl(sm.inn)} · Para çıkışı: −${tl(sm.out)}`,
+      `Beklenen: ${tl(sm.expected)} · Sayılan: ${tl(rec.countedCash)}`, `Fark: ${sm.diff == null ? '—' : sign(sm.diff)}`,
+      `Kasadan alınan: ${tl(rec.takenOut)} · Yarına bırakılan: ${tl(rec.leftInDrawer)}`);
+    if (rec.closeNote) L.push(`Not: ${rec.closeNote}`);
+    if (sm.products.length) { L.push('', '*Ürün satışları*'); sm.products.forEach(p => L.push(`${p.qty} × ${p.name}${p.variant ? ` (${p.variant})` : ''} — ${tl(p.rev)}`)); }
+    const mv = (rec.movements || []).slice().sort((a, b) => a.ts - b.ts);
+    if (mv.length) {
+      L.push('', '*Para girişi / çıkışı*');
+      mv.forEach(m => L.push(`${m.deletedAt ? '~' : ''}${hm(m.ts)} ${m.type === 'in' ? '+' : '−'}${tl(m.amount)} ${m.note} (${String(m.by || '').split('@')[0]})${m.deletedAt ? '~ silindi' : ''}`));
+    }
+    L.push('', rec.openTables?.length ? `*Açık kalan masalar:* ${rec.openTables.map(t => `Masa ${t.no} (${tl(t.total)})`).join(', ')}` : 'Kapanışta açık masa yoktu.');
+    return L.join('\n');
+  }
+  async function shareReport(rec) {
+    const text = reportText(rec);
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) {
+      try { await navigator.share({ title: 'Gün sonu raporu', text }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(text); toast('Rapor metni kopyalandı · WhatsApp\'a yapıştırabilirsiniz'); }
+    catch {
+      App.sheet('Rapor metni', `<textarea class="share-txt" readonly rows="14">${esc(text)}</textarea><p class="small muted" style="margin:0">Metni seçip kopyalayın.</p><div class="sheet-foot"><button class="btn primary" data-close>Tamam</button></div>`);
+      document.querySelector('.share-txt')?.select();
+    }
+  }
+
   /* ---------- gün sonu raporu (#kasa-r_<açılış>) ---------- */
   function reportHtml(rec) {
     const sm = summary(rec, hist.orders);
@@ -204,8 +236,9 @@ window.Register = (() => {
     const mv = (rec.movements || []).slice().sort((a, b) => a.ts - b.ts);
     const fig = (k, v) => `<div><small>${k}</small><b class="money">${v}</b></div>`;
     return `
-      <div class="view-head"><div class="grow"><a class="small linkish" href="#kasa">← Kasa</a><h1>Gün sonu raporu</h1>
-        <p>${esc(day(rec.openedAt))} · ${hm(rec.openedAt)} (${who(rec.openedBy)}) → ${new Date(rec.closedAt).toDateString() !== new Date(rec.openedAt).toDateString() ? esc(day(rec.closedAt)) + ' ' : ''}${hm(rec.closedAt)} (${who(rec.closedBy)})</p></div></div>
+      <div class="view-head"><div class="grow"><a class="small linkish no-print" href="#kasa">← Kasa</a><h1>Gün sonu raporu</h1><p class="print-only">${esc(Auth.business?.name || '')}</p>
+        <p>${esc(day(rec.openedAt))} · ${hm(rec.openedAt)} (${who(rec.openedBy)}) → ${new Date(rec.closedAt).toDateString() !== new Date(rec.openedAt).toDateString() ? esc(day(rec.closedAt)) + ' ' : ''}${hm(rec.closedAt)} (${who(rec.closedBy)})</p></div>
+        <div class="rep-acts no-print"><button class="btn" data-act="print">Yazdır / PDF</button><button class="btn primary" data-act="share">Paylaş</button></div></div>
       <div class="rep">
         <section class="kasa-card"><h2 class="rep-h">Kasa özeti</h2>${cashBlock(rec, sm)}
           <p class="small muted" style="margin:0">Kasadan alınan <b class="money">${tl(rec.takenOut)}</b> · yarına bırakılan <b class="money">${tl(rec.leftInDrawer)}</b></p>
@@ -251,7 +284,7 @@ window.Register = (() => {
     const rid = location.hash.startsWith('#kasa-') ? decodeURIComponent(location.hash.slice(6)) : '';
     if (rid && isOwner()) {
       const rec = hist.list.find(x => x.id === rid);
-      if (rec) { el.innerHTML = reportHtml(rec); el.onclick = null; return; }
+      if (rec) { el.innerHTML = reportHtml(rec); el.onclick = e => { const a = e.target.closest('[data-act]')?.dataset.act; if (a === 'print') window.print(); else if (a === 'share') shareReport(rec); }; return; }
       if (hist.state === 'idle') loadHist();
       el.innerHTML = hist.state === 'ok' ? '<div class="empty">Rapor bulunamadı. <a href="#kasa">Kasa</a></div>' : '<div class="empty">Rapor yükleniyor…</div>';
       return;

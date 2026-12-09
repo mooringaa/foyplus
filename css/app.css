@@ -508,3 +508,22 @@ body:has(.sheet-wrap:not([hidden])) .toast.show{transform:translate(-50%,0)}
 .rep-list.hist a .grow{display:grid}
 .hist-fig{display:grid;text-align:end;min-width:64px}.hist-fig small{font-size:12px}
 .diff-ok{color:var(--ok)}.diff-short{color:var(--coral)}
+.rep-acts{display:flex;gap:10px;flex-wrap:wrap;align-self:flex-end}
+.share-txt{width:100%;font:14px/1.5 var(--font);padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);resize:vertical}
+.print-only{display:none}
+@media print{
+  @page{margin:14mm}
+  html,body{background:#fff!important;color:#000!important}
+  header.top,#nav,.toast,.sheet-wrap,.no-print,.install-card{display:none!important}
+  main{padding:0!important;margin:0!important;max-width:none!important}
+  .print-only{display:block}
+  .view-head p{color:#333!important}
+  .kasa-card{background:#fff!important;border:1px solid #ccc;break-inside:avoid;padding:12px 14px;margin-bottom:10px;max-width:none}
+  .rs{background:#fff!important;padding:0}
+  .rs-row,.rep-list li{border-color:#ddd!important;padding:5px 0}
+  .kc-figs b{font-size:18px}
+  .hbar{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hbar i{background:#555!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .diff-short,.rs-row.diff.short b,.mv-amt.mv-out{color:#b00!important}
+  body *{box-shadow:none!important}
+}
