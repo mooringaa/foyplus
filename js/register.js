@@ -105,6 +105,7 @@ window.Register = (() => {
     const ot = openTables();
     const b = App.sheet('Kasayı kapat', `
       ${ot.length ? `<p class="note warn" style="margin:0;display:block"><b>${ot.length} masa hâlâ açık</b> (${ot.map(t => 'Masa ' + t.no).join(', ')}). Yine de kapatabilirsiniz; açık masalar rapora yazılır.</p>` : ''}
+      ${(() => { const lw = window.LowStock?.list() || []; return lw.length ? `<p class="note" style="margin:0;display:block"><b>Azalan stok:</b> ${lw.map(i => `${esc(i.name)} (${esc(i.left)})`).join(', ')}. Yarın için alım gerekebilir.</p>` : ''; })()}
       <label class="f"><span>Kasada sayılan nakit (₺)</span><input id="c-count" type="number" inputmode="decimal" min="0" step="any" placeholder="Kasadaki tüm nakdi sayın"></label>
       <label class="f"><span>Yarına kasada bırakılan (₺)</span><input id="c-left" type="number" inputmode="decimal" min="0" step="any" value="${+r.openingCash || ''}" placeholder="ör. 500"></label>
       <p class="small muted" style="margin:0" id="c-take"></p>
@@ -123,7 +124,7 @@ window.Register = (() => {
       go.disabled = true;
       const now = Date.now(), r2 = x => Math.round(x * 100) / 100;
       const rec = { ...cur, id: 'r_' + cur.openedAt, ts: now, closedAt: now, closedBy: me(),
-        countedCash: r2(c), leftInDrawer: r2(l), takenOut: r2(c - l), openTables: ot, closeNote: b.querySelector('#c-note').value.trim() };
+        countedCash: r2(c), leftInDrawer: r2(l), lowStock: window.LowStock?.list() || [], takenOut: r2(c - l), openTables: ot, closeNote: b.querySelector('#c-note').value.trim() };
       save('registers', rec);
       Store.remove('registers', 'current');
       App.closeSheet();
@@ -214,6 +215,7 @@ window.Register = (() => {
       L.push('', '*Para girişi / çıkışı*');
       mv.forEach(m => L.push(`${m.deletedAt ? '~' : ''}${hm(m.ts)} ${m.type === 'in' ? '+' : '−'}${tl(m.amount)} ${m.note} (${String(m.by || '').split('@')[0]})${m.deletedAt ? '~ silindi' : ''}`));
     }
+    if (rec.lowStock?.length) L.push('', '*Azalan stok*', ...rec.lowStock.map(i => `${i.name}: ${i.left}`));
     L.push('', rec.openTables?.length ? `*Açık kalan masalar:* ${rec.openTables.map(t => `Masa ${t.no} (${tl(t.total)})`).join(', ')}` : 'Kapanışta açık masa yoktu.');
     return L.join('\n');
   }
@@ -252,6 +254,8 @@ window.Register = (() => {
           <div class="hours">${sm.hourly.map(x => `<div class="hr"><span class="num">${Store.pad(x.h)}:00</span><div class="hbar"><i style="width:${x.rev / maxH * 100}%"></i></div><span class="money small">${tl(x.rev)}</span></div>`).join('')}</div></section>` : ''}
         <section class="kasa-card"><h2 class="rep-h">Para girişi / çıkışı</h2>
           ${mv.length ? `<ul class="rep-list">${mv.map(m => `<li class="${m.deletedAt ? 'del' : ''}"><span class="grow">${esc(m.note)} <span class="muted small">${hm(m.ts)} · ${who(m.by)}${m.deletedAt ? ` · ${who(m.deletedBy)} sildi` : ''}</span></span><b class="money mv-amt mv-${m.type}">${m.type === 'in' ? '+' : '−'}${tl(m.amount)}</b></li>`).join('')}</ul>` : '<p class="muted small" style="margin:0">Hareket yok.</p>'}</section>
+        <section class="kasa-card"><h2 class="rep-h">Azalan stok (kapanışta)</h2>
+          ${rec.lowStock?.length ? `<ul class="rep-list">${rec.lowStock.map(i => `<li><span class="grow">${esc(i.name)}</span><b class="${i.neg ? 'diff-short' : ''}">${esc(i.left)}</b></li>`).join('')}</ul>` : `<p class="muted small" style="margin:0">${rec.lowStock ? 'Eşiğin altında malzeme yoktu.' : 'Bu kapanışta stok bilgisi kaydedilmedi.'}</p>`}</section>
         <section class="kasa-card"><h2 class="rep-h">Açık kalan masalar</h2>
           ${rec.openTables?.length ? `<ul class="rep-list">${rec.openTables.map(t => `<li><span class="grow">Masa ${esc(t.no)}</span><b class="money">${tl(t.total)}</b></li>`).join('')}</ul>` : '<p class="muted small" style="margin:0">Kapanışta açık masa yoktu.</p>'}</section>
       </div>`;

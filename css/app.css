@@ -542,3 +542,8 @@ body:has(.sheet-wrap:not([hidden])) .toast.show{transform:translate(-50%,0)}
 .tc-info{display:grid;justify-items:center;gap:3px;margin-top:auto}
 .tc-info .tc-total,.tc-info .tc-free{margin-top:0}
 .tcard .tc-info .badge{align-self:center;margin-top:4px}
+.low-strip{display:flex;align-items:center;gap:12px;padding:12px 16px;margin:0 0 14px;border-radius:14px;background:var(--crema-soft);color:var(--ink);text-decoration:none;font-size:14.5px;border:1px solid var(--crema)}
+.low-strip .grow{flex:1 1 0;min-width:0}
+.ls-ico{width:26px;height:26px;border-radius:50%;background:var(--crema);color:#2b1b14;display:grid;place-items:center;font-weight:700;flex:none}
+.ls-left{color:var(--muted)}
+.ls-go{font-weight:600;white-space:nowrap}

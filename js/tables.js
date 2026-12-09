@@ -149,6 +149,11 @@
     return S.settings.sampleNote ? `<div class="note"><span class="grow">Menüdeki ürünler, reçeteler ve fiyatlar başlangıç için örnektir. <a href="#menu">Menü</a> ve <a href="#stok">Stok</a> bölümünden kendi değerlerinizi girin.</span><button class="btn sm" data-act="hide-note">Tamam</button></div>` : '';
   }
 
+  function lowStrip() {
+    const low = window.LowStock?.list() || [];
+    if (!low.length) return '';
+    return `<a class="low-strip" href="#stok"><span class="ls-ico" aria-hidden="true">!</span><span class="grow"><b>Azalan stok:</b> ${low.slice(0, 3).map(i => `${esc(i.name)} <span class="ls-left">(${esc(i.left)})</span>`).join(', ')}${low.length > 3 ? ` ve ${low.length - 3} malzeme daha` : ''}</span><span class="ls-go">Stok →</span></a>`;
+  }
   function renderGrid(el) {
     const n = S.settings.tableCount || 10;
     const tables = Array.from({ length: n }, (_, i) => getTable(i + 1));
@@ -162,6 +167,7 @@
           <p>${openT.length ? `${openT.length} açık masa · <b class="money">${tl(waiting)}</b> hesabı alınmadı` : 'Açık masa yok'}${today.loaded && Auth.role !== 'staff' ? ` · bugün <b class="money">${tl(today.total)}</b> ciro, ${today.count} fiş` : ''}</p></div>
         <div class="head-acts">${window.Register?.chip() || ''}<button class="btn" data-act="settings">Masa sayısı: ${n}</button></div>
       </div>
+      ${lowStrip()}
       <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>
       ${groups().map(g => `${g.name ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.count} masa</span></h3>` : ''}
       <div class="tgrid">${tables.slice(g.from, g.from + g.count).map(card).join('')}</div>`).join('')}`;

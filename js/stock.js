@@ -294,6 +294,10 @@
     recent = recent.filter(x => x.id !== id); Store.emit(); toast('Alım silindi');
   }
 
+  /* azalan stok: Masalar şeridi ve kasa kapanışı için (maliyet içermez) */
+  window.LowStock = { list: () => ingredients().filter(isLow).sort((a, b) => (+a.stock || 0) / a.min - (+b.stock || 0) / b.min)
+    .map(i => ({ name: i.name, left: (+i.stock || 0) <= 0 ? 'bitti' : stockText(i) + ' kaldı', neg: (+i.stock || 0) <= 0 })) };
+
   App.register('menu', { live: true, render: renderMenu });
   App.register('stok', { live: true, enter: () => { if (Auth.role !== 'staff') loadRecent(); }, render: renderStock });
 })();
