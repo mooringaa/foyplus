@@ -17,8 +17,8 @@ window.WaReport = (() => {
 
   /* ---------- PDF ---------- */
   const W = 1240, H = 1754, M = 80;                                   // A4 @150 dpi
-  const C = { esp: '#2b1b14', crema: '#f0b429', ink: '#1d1410', muted: '#6d5f56', line: '#e3ddd6', panel: '#f5f2ee', ok: '#1f7a55', bad: '#e2533c', blue: '#2f6fb0' };
-  const F = (w, s) => `${w} ${s}px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const C = { esp: '#5b3a26', crema: '#e0a458', ink: '#3b2618', muted: '#7d6656', line: '#e6d8c6', panel: '#f3e9dd', ok: '#5e8c4a', bad: '#c2484e', blue: '#6f8fa6' };
+  const F = (w, s) => `${w} ${s}px ${w >= 600 ? '"Bricolage Grotesque", ' : ''}"Figtree", system-ui, -apple-system, "Segoe UI", sans-serif`;
 
   async function draw(rec, sm) {
     try { await document.fonts?.ready; } catch { }

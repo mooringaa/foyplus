@@ -1,10 +1,10 @@
 /* FöyPlus — QR menü (müşteri sayfası) */
 :root{
   color-scheme:light dark;
-  --esp:#2b1b14;--crema:#f0b429;--crema-soft:light-dark(#fdf1d3,#3a3218);
-  --bg:light-dark(#ffffff,#121212);--panel:light-dark(#f5f2ee,#1c1c1e);--ink:light-dark(#1d1410,#f2f2f3);
-  --muted:light-dark(#6d5f56,#a1a1a8);--line:light-dark(#e3ddd6,#333338);--ok:#1f7a55;--coral:#e2533c;
-  --font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --esp:#5b3a26;--crema:#e0a458;--crema-soft:light-dark(#fdf1d3,#3a3218);
+  --bg:light-dark(#fbf7f2,#121212);--panel:light-dark(#f3e9dd,#1c1c1e);--ink:light-dark(#3b2618,#f2f2f3);
+  --muted:light-dark(#7d6656,#a1a1a8);--line:light-dark(#e6d8c6,#333338);--ok:#5e8c4a;--coral:#c2484e;
+  --font:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);-webkit-text-size-adjust:100%}
@@ -81,3 +81,11 @@ main{max-width:720px;margin:0 auto;padding:12px 16px 120px}
 .q-ref{display:flex;gap:12px;align-items:center;background:#ffffff14;border-radius:14px;padding:12px}
 .q-ref>div{flex:1;display:grid;gap:2px}.q-ref small{color:#e9ddd2;font-size:12px;text-transform:uppercase;letter-spacing:.06em}.q-ref b{font-size:22px;letter-spacing:.12em;color:var(--crema)}
 .q-share{padding:12px 16px;white-space:nowrap}
+
+/* yeni görünüm: başlıklar ve fiyatlar Bricolage Grotesque */
+h2,h3,.q-brand b,.q-price,.q-total b,.q-card-h b,.q-ref b{font-family:"Bricolage Grotesque","Figtree",sans-serif;letter-spacing:-.02em}
+.q-brand b{font-weight:800;font-size:22px}
+.q-item{border-bottom-style:dashed}
+.q-add{background:var(--esp);color:#fff8ef}
+.q-cats button[aria-pressed=true]{background:var(--esp);border-color:var(--esp)}
+.q-card{background:linear-gradient(135deg,#6b4630,#8a5e40)}

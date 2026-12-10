@@ -356,6 +356,8 @@
     const cats = [...new Set(list.map(p => p.cat || 'Diğer'))];
     if (cat && !cats.includes(cat)) cat = '';
     const shown = cat ? list.filter(p => (p.cat || 'Diğer') === cat) : list;
+    const CC = ['#e0a458', '#8fb07a', '#d9896c', '#7fa3b8', '#c99bb5', '#b9a26a', '#9c8ac4', '#6fb3a6'];   // kategori renkleri
+    const ccOf = c => CC[Math.max(0, cats.indexOf(c)) % CC.length];
     const qtyBy = {}; (t.items || []).forEach(l => qtyBy[l.pid] = (qtyBy[l.pid] || 0) + l.qty);
     const st = STATE[t.state] ? t.state : 'empty', has = countOf(t);
     el.innerHTML = `
@@ -365,10 +367,10 @@
             <a class="icon-btn" href="#masalar" aria-label="Masalara dön">←</a>
             <div class="grow"><h1>Masa ${no}</h1><p>${STATE[st].label}${has ? ' · ' + since(t.openedAt) : ''}</p></div>
           </div>
-          ${list.length ? `<div class="chips"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+          ${list.length ? `<div class="chips"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}"><i class="cdot" style="--cc:${ccOf(c)}"></i>${esc(c)}</button>`).join('')}
             <button class="out-toggle" aria-pressed="${outMode}" data-act="outmode" title="Ürünlere dokunarak tükendi işaretleyin">${outMode ? '✓ Bitti' : 'Tükendi işaretle'}</button></div>
           ${outMode ? '<p class="note" style="margin:0 0 10px">Tükenen ürünlere dokunun; tekrar dokunmak geri açar. Tükenen ürün QR menüde de "Tükendi" görünür.</p>' : ''}
-          <div class="pgrid ${outMode ? 'outmode' : ''}">${shown.map(p => { const sp = salePrice(p, ''), out = isOut(p); return `<button class="pbtn ${out ? 'is-out' : ''} ${sp.rule ? 'is-hh' : ''}" data-pid="${esc(p.id)}">
+          <div class="pgrid ${outMode ? 'outmode' : ''}">${shown.map(p => { const sp = salePrice(p, ''), out = isOut(p); return `<button class="pbtn ${out ? 'is-out' : ''} ${sp.rule ? 'is-hh' : ''}" data-pid="${esc(p.id)}" style="--cc:${ccOf(p.cat || 'Diğer')}">
               ${qtyBy[p.id] ? `<span class="pq">${qtyBy[p.id]}</span>` : ''}
               <b>${esc(p.name)}</b><span class="money">${sp.rule ? `<s>${tl(sp.list)}</s> ` : ''}${tl(sp.price)}</span>${out ? '<small class="out-tag">Tükendi</small>' : sp.rule ? `<small class="hh-tag">%${esc(sp.rule.pct)} ${esc(sp.rule.name || 'Happy hour')}</small>` : (p.variants || []).length ? '<small>seçenekli</small>' : ''}
             </button>`; }).join('')}</div>`
