@@ -65,3 +65,8 @@ main{max-width:720px;margin:0 auto;padding:12px 16px 120px}
 .q-price s{color:var(--muted);font-weight:400;font-size:13px}
 .q-item.out .q-info-col{opacity:.5}
 .q-out{font-size:13px;font-weight:600;color:var(--coral);border:1px solid var(--coral);border-radius:999px;padding:3px 10px}
+.q-review{display:flex;align-items:center;gap:12px;margin-top:22px;padding:14px 16px;border-radius:14px;background:var(--crema-soft);color:var(--ink);text-decoration:none;text-align:start}
+.q-review span:nth-child(2){flex:1;display:grid}.q-review small{color:var(--muted)}
+.q-stars{color:#f5a623;font-size:18px;letter-spacing:1px;white-space:nowrap}
+.q-go{font-size:26px;color:var(--muted)}
+.q-done .q-review{width:100%}

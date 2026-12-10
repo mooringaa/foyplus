@@ -16,7 +16,7 @@
     el.innerHTML = `
       <div class="view-head"><div class="grow"><h1>Ayarlar</h1><p>${esc(u.email || '')} · ${esc(b.name || '')} · ${isOwner() ? 'Sahip' : 'Çalışan'}</p></div></div>
       <nav class="chips set-nav" aria-label="Ayar bölümleri">
-        <a href="#s-gorunum">Görünüm</a><a href="#s-uygulama">Uygulama</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a><a href="#s-kural">Happy hour</a><a href="#s-sadakat">Sadakat</a><a href="#s-rapor">Gün sonu raporu</a><a href="#s-qr">QR menü</a><a href="#s-online">Online sipariş</a>${isOwner() ? '<a href="#s-calisan">Çalışanlar</a>' : ''}<a href="#s-hesap">Hesap</a>${isOwner() ? '<a href="#s-veri">Verilerim</a>' : ''}${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
+        <a href="#s-gorunum">Görünüm</a><a href="#s-uygulama">Uygulama</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a><a href="#s-kural">Happy hour</a><a href="#s-sadakat">Sadakat</a><a href="#s-rapor">Gün sonu raporu</a><a href="#s-yorum">Google yorumları</a><a href="#s-qr">QR menü</a><a href="#s-online">Online sipariş</a>${isOwner() ? '<a href="#s-calisan">Çalışanlar</a>' : ''}<a href="#s-hesap">Hesap</a>${isOwner() ? '<a href="#s-veri">Verilerim</a>' : ''}${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
       </nav>
 
       <section class="set" id="s-gorunum">
@@ -64,6 +64,7 @@
       ${window.Rules?.settingsHtml() || ''}
       ${window.Loyalty?.settingsHtml() || ''}
       ${window.WaReport?.settingsHtml() || ''}
+      ${window.Review?.settingsHtml() || ''}
       ${window.Online?.qrSettingsHtml() || ''}
       ${window.Online?.settingsHtml() || ''}
 
@@ -174,6 +175,7 @@
 
     window.Rules?.bindSettings(el);
     window.WaReport?.bindSettings(el);
+    window.Review?.bindSettings(el);
     window.Loyalty?.bindSettings(el);
     window.Online?.bindSettings(el);
     window.Online?.bindQrSettings(el);
@@ -227,6 +229,7 @@
         'loy-list': () => Loyalty.listSheet(),
         'qr-print': () => Online.printQr(),
         'rep-test': () => WaReport.testLast(),
+        'rev-print': () => Review.printCard(),
         invite: () => newInvite(),
         logout: () => Auth.logout(),
         'export-json': () => exportJson(a),

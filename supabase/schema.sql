@@ -383,6 +383,7 @@ begin
     'tables', coalesce((s->>'tableCount')::int, 0),
     'welcome', coalesce(s->'qr'->>'welcome', ''),
     'happy', coalesce(s->'happy', '[]'::jsonb),
+    'review', case when coalesce((s->'review'->>'menu')::boolean, true) and coalesce(s->'review'->>'url', '') ~ '^https://' then s->'review'->>'url' end,
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
           'id', p.id, 'name', p.data->>'name', 'cat', coalesce(nullif(p.data->>'cat', ''), 'Diğer'),

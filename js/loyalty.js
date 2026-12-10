@@ -143,10 +143,12 @@ window.Loyalty = (() => {
         <td class="r num">${+c.stamps || 0}/${need}${ready(c) ? ' <span class="badge ok">Ödül</span>' : ''}</td>
         <td class="r num">${+c.visits || 0}</td><td class="r money">${tl(c.spent)}</td>
         <td class="small">${c.lastAt ? new Date(c.lastAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</td>
-        <td class="r"><button class="btn sm ghost danger" data-del="${esc(c.id)}">Sil</button></td></tr>`).join('')}
+        <td class="r nowrap">${window.Review?.url() ? `<button class="btn sm" data-rev="${esc(c.id)}" title="WhatsApp'tan Google yorumu rica et">${c.reviewAskedAt ? '✓ İstendi' : 'Yorum iste'}</button> ` : ''}<button class="btn sm ghost danger" data-del="${esc(c.id)}">Sil</button></td></tr>`).join('')}
       </tbody></table>
       <p class="small muted" style="margin:0">Müşteri kartının silinmesini isterse (KVKK) buradan silebilirsiniz.</p>` : '<div class="empty">Henüz kart yok. Hesap alırken müşterinin telefonunu girerek kart açabilirsiniz.</div>';
     b.onclick = async e => {
+      const rv = e.target.closest('[data-rev]');
+      if (rv) { const c = cache.get(rv.dataset.rev); if (c && Review.ask(c)) { cache.set(c.id, { ...c, reviewAskedAt: Date.now() }); rv.textContent = '✓ İstendi'; } return; }
       const d = e.target.closest('[data-del]'); if (!d) return;
       const c = cache.get(d.dataset.del);
       if (!await App.ask('Kart silinsin mi?', `${c?.name || showPhone(c?.phone)} kartı ve damgaları silinecek.`, 'Sil', true)) return;

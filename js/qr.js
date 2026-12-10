@@ -62,8 +62,15 @@
           <div class="q-right">${p.out ? '<span class="q-out">Tükendi</span>' : `<span class="q-price">${hp ? `<s>${tl(p.price)}</s> ` : ''}${tl(priceOf(p, ''))}</span>`}
             ${canOrder() && !p.out ? `<button class="q-add" data-add="${esc(p.id)}" aria-label="${esc(p.name)} ekle">${qtyOf(p.id) ? `<i>${qtyOf(p.id)}</i>` : '+'}</button>` : ''}</div>
         </article>`; }).join('')}</section>`).join('') || '<div class="q-empty"><p>Menüde ürün yok.</p></div>'}
+      ${reviewCard()}
       <p class="q-foot">Fiyatlara KDV dahildir.</p>`;
     bar();
+  }
+
+  const STAR = '<span class="q-stars" aria-hidden="true">★★★★★</span>';
+  function reviewCard() {
+    if (!menu.review) return '';
+    return `<a class="q-review" href="${esc(menu.review)}" target="_blank" rel="noopener">${STAR}<span><b>Bizi beğendiniz mi?</b><small>Google'da birkaç kelimeyle değerlendirin</small></span><span class="q-go">›</span></a>`;
   }
 
   function bar() {
@@ -121,7 +128,7 @@
     }
     cart.clear(); render();
     sheet(`<div class="q-done"><div class="q-check">✓</div><h3>Siparişiniz alındı</h3>
-      <p>Masa ${table} · Sipariş no <b>${esc(data?.code || '')}</b></p><p class="q-small">Garsonumuz onaylayınca hazırlanacak. Afiyet olsun!</p>
+      <p>Masa ${table} · Sipariş no <b>${esc(data?.code || '')}</b></p><p class="q-small">Garsonumuz onaylayınca hazırlanacak. Afiyet olsun!</p>${reviewCard()}
       <button class="q-btn primary" data-close>Tamam</button></div>`);
   }
 

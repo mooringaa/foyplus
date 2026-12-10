@@ -130,7 +130,7 @@ window.DemoSupabase = () => {
       if (name === 'public_menu') {
         if (!s.qr?.menu) return { data: null, error: null };
         const b = T('businesses').find(x => x.id === args.p_business);
-        return { data: { name: b?.name || '', order: !!s.qr.order, tables: s.tableCount || 0, welcome: s.qr.welcome || '', happy: s.happy || [],
+        return { data: { name: b?.name || '', order: !!s.qr.order, tables: s.tableCount || 0, welcome: s.qr.welcome || '', happy: s.happy || [], review: s.review?.menu !== false && s.review?.url ? s.review.url : null,
           products: prods.map(p => ({ id: p.id, name: p.name, cat: p.cat || 'Diğer', price: +p.price || 0, desc: p.desc || '', out: out(p), variants: (p.variants || []).map(v => ({ name: v.name, priceDelta: +v.priceDelta || 0 })) }))
             .sort((a, b) => a.cat.localeCompare(b.cat, 'tr') || a.name.localeCompare(b.name, 'tr')) }, error: null };
       }

@@ -10,6 +10,8 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | **Menü** | Ürünler, satış fiyatları, reçeteler (ör. Latte = 200 ml süt + 18 g kahve + 1 bardak) ve varyantlar (ör. laktozsuz süt). |
 | **Stok** | Malzemeler, paketli alım girişi (ör. 12 kutu süt), ortalama maliyet, sayım düzeltmesi, azalan stok uyarısı. |
 | **QR menü** | Masadaki QR'ı okutan müşteri menüyü görür, isterse sipariş verir (not ekleyerek). Sipariş Paket ekranına ve masa kartına düşer, onaylanınca masanın adisyonuna eklenir. Ayarlar → QR menü: aç/kapat, QR kodlarını yazdır. |
+| **Fiyatlandırma** | Hedef marj; marjı düşen ürün uyarısı (alım sonrası da); toplu fiyat güncelleme: % zam, ₺ ekle ya da hedef marja çek, yukarı yuvarlama, önizleme. |
+| **Google yorumları** | QR menüde ve sipariş sonrasında "Bizi değerlendirin", yazdırılabilir yorum QR kartı, sadakat müşterilerine WhatsApp'tan yorum ricası. |
 | **Satış kuralları** | Happy hour (gün/saat/kategori/% indirim, masada ve QR menüde otomatik), tükendi işareti (Masalar → "Tükendi işaretle", Menü; isteğe bağlı stoktan otomatik). |
 | **Gün sonu raporu** | Kasa kapanınca rapor PDF olarak hazırlanır; kayıtlı 1–2 kişiye WhatsApp'tan tek dokunuşla gönderilir (Ayarlar → Gün sonu raporu). |
 | **Paket** | Yemeksepeti, Getir ve Trendyol Yemek siparişleri sesli uyarıyla düşer; kabul edince menü ürünüyle eşleşir, stoktan düşer ve ciroya girer. Durum: yeni → hazırlanıyor → hazır → teslim. |
@@ -60,6 +62,8 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | `supabase/functions/read-receipt` | Fiş okuma sunucu fonksiyonu |
 | `js/loyalty.js` | Sadakat programı (damga kartı) |
 | `js/rules.js` | Happy hour ve otomatik tükendi ayarları |
+| `js/pricing.js` | Hedef marj, marj uyarısı, toplu fiyat güncelleme |
+| `js/review.js` | Google yorum isteme |
 | `js/wareport.js` | Gün sonu raporu PDF'i ve WhatsApp gönderimi |
 | `js/online.js` | Online siparişler (Paket ekranı), QR menü ayarları ve QR yazdırma |
 | `qr.html`, `js/qr.js`, `css/qr.css` | Müşterinin gördüğü QR menü sayfası |

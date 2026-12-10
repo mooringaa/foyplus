@@ -15,8 +15,10 @@
       ${window.Tables?.sampleNote() || ''}
       <div class="view-head">
         <div class="grow"><h1>Menü</h1><p>${Auth.role === 'staff' ? 'Ürünler, satış fiyatları ve reçeteler.' : 'Satış fiyatı, reçeteden hesaplanan maliyet ve ürün başına kâr.'}</p></div>
+        ${Auth.role !== 'staff' && list.length ? '<button class="btn" data-act="bulk">Toplu fiyat</button>' : ''}
         <button class="btn primary" data-act="new">+ Yeni ürün</button>
       </div>
+      ${window.Pricing?.noteHtml() || ''}
       ${list.length ? Object.entries(groups).map(([g, ps]) => `
         <h3 class="grp">${esc(g)}</h3>
         <table class="stack menu-t"><thead><tr><th>Ürün</th><th class="r">Fiyat</th><th class="r cost">Maliyet</th><th class="r cost">Kâr</th><th class="r cost">Marj</th><th></th></tr></thead><tbody>
@@ -27,7 +29,7 @@
             <td class="r money">${tl(pr)}</td>
             <td class="r money cost">${noRec ? '<span class="muted">reçete yok</span>' : tl(c)}</td>
             <td class="r money cost">${noRec ? '' : tl(pr - c)}</td>
-            <td class="r cost">${noRec || !pr ? '' : `<span class="marg ${(pr - c) / pr < .5 ? 'lo' : ''}">${pct((pr - c) / pr)}</span>`}</td>
+            <td class="r cost">${noRec || !pr ? '' : `<span class="marg ${(pr - c) / pr < (window.Pricing?.minMargin() ?? .5) ? 'lo' : ''}">${pct((pr - c) / pr)}</span>`}</td>
             <td class="r nowrap"><button class="btn sm ghost" data-out="${esc(p.id)}">${p.soldOut ? 'Satışa aç' : 'Tükendi'}</button> <button class="btn sm" data-edit="${esc(p.id)}">Düzenle</button></td></tr>`;
         }).join('')}</tbody></table>`).join('')
       : '<div class="empty">Henüz ürün yok. <b>+ Yeni ürün</b> ile başlayın; önce Stok bölümünden malzemeleri eklemek reçete girmeyi kolaylaştırır.</div>'}`;
@@ -36,6 +38,8 @@
       const a = e.target.closest('[data-act],[data-edit]'); if (!a) return;
       if (a.dataset.act === 'hide-note') return save('settings', { ...S.settings, id: 'main', sampleNote: false });
       if (a.dataset.act === 'new') return editProduct(null);
+      if (a.dataset.act === 'bulk') return Pricing.bulkSheet();
+      if (a.dataset.act === 'bulk-low') return Pricing.bulkSheet({ ids: Pricing.low().map(p => p.id), mode: 'target' });
       if (a.dataset.edit) editProduct(a.dataset.edit);
     };
   }
@@ -223,7 +227,9 @@
           pack: ps ? { name: q('#i-pname').value.trim() || 'paket', size: ps } : null,
           cost: n(q('#i-pprice').value) / mul, lastPackPrice: n(q('#i-pprice').value),
           stock: Math.round(n(q('#i-stock').value) * mul * 100) / 100, min: n(q('#i-min').value) * mul };
+        const before = window.Pricing?.snapshot();
         save('ingredients', ing); App.closeSheet(); toast(`${name} kaydedildi`);
+        if (before) setTimeout(() => Pricing.afterCostChange(before), 400);
       } else if ('del' in t.dataset) {
         const used = products().filter(p => (p.recipe || []).some(r => r.ing === o.id));
         if (await App.ask(`${o.name} silinsin mi?`, used.length ? `Bu malzeme şu ürünlerin reçetesinde: ${used.map(p => p.name).join(', ')}. Silerseniz bu ürünlerin maliyeti eksik hesaplanır.` : 'Malzeme stok listesinden kalkar.', 'Sil', true)) remove('ingredients', o.id);
@@ -282,10 +288,12 @@
           rec.lines.push({ ing: ing.id, name: ing.name, packName: ing.pack?.name || unitLabel(ing.unit), packs: n(l.packs), packPrice: unitPrice * size, qty, total: lineTotal });
           rec.total += lineTotal;
         }
+        const before = window.Pricing?.snapshot();
         try { const saved = await Store.addDoc('purchases', rec); recent.unshift(saved); }
         catch (err) { console.error(err); t.disabled = false; return toast('Alım kaydedilemedi'); }
         touched.forEach(ing => save('ingredients', ing));
         App.closeSheet(); toast(`Alım kaydedildi · ${tl(rec.total)}`);
+        if (before) setTimeout(() => Pricing.afterCostChange(before), 400);
       }
     };
   }

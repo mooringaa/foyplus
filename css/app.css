@@ -649,3 +649,6 @@ td.nowrap{white-space:nowrap}
 .wa-ico{display:grid;place-items:center}
 .diff-ok{color:#1f7a55}.diff-short{color:var(--coral)}.diff-over{color:#2f6fb0}
 .btn.wa .grow{flex:1}
+.marg-note{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.bulk-t td:first-child{width:28px}
+@media print{.pq-stars{color:#f5a623;font-size:16pt;letter-spacing:2px}.pq-review .pq-table{font-size:15pt}}
