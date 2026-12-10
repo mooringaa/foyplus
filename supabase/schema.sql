@@ -312,3 +312,36 @@ do $$ begin
     alter publication supabase_realtime add table public.registers;
   end if;
 end $$;
+
+-- ============================================================
+-- Atomik stok farkı
+-- Satışta stok, cihazdaki değer üzerine yazılmaz; sunucuda "stok = stok + fark" olarak eklenir.
+-- Böylece telefon ve bilgisayar aynı anda satış yapsa da düşümler birbirini ezmez.
+-- p_op: işlem kimliği. Bağlantı koptuğu için tekrar gönderilen aynı işlem ikinci kez uygulanmaz.
+create table if not exists public.stock_ops (
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  op_id       text not null,
+  at          timestamptz not null default now(),
+  primary key (business_id, op_id)
+);
+alter table public.stock_ops enable row level security;
+revoke all on public.stock_ops from anon, authenticated;
+
+create or replace function public.adjust_stock(p_business uuid, p_id text, p_delta numeric, p_op text default null)
+returns numeric language plpgsql security definer set search_path = public as $$
+declare v numeric;
+begin
+  if not public.is_member(p_business) then raise exception 'yetki yok' using errcode = '42501'; end if;
+  if p_op is not null then
+    insert into stock_ops (business_id, op_id) values (p_business, p_op) on conflict do nothing;
+    if not found then return null; end if;                     -- bu işlem daha önce uygulanmış
+    if random() < 0.01 then delete from stock_ops where business_id = p_business and at < now() - interval '30 days'; end if;
+  end if;
+  update ingredients
+     set data = jsonb_set(data, '{stock}', to_jsonb(round(coalesce((data->>'stock')::numeric, 0) + p_delta, 2)))
+   where business_id = p_business and id = p_id
+  returning (data->>'stock')::numeric into v;
+  return v;
+end $$;
+revoke all on function public.adjust_stock(uuid, text, numeric, text) from public, anon;
+grant execute on function public.adjust_stock(uuid, text, numeric, text) to authenticated;

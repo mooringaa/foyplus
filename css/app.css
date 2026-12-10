@@ -556,3 +556,14 @@ body:has(.sheet-wrap:not([hidden])) .toast.show{transform:translate(-50%,0)}
 .legal-text h3{font-size:15.5px;margin:18px 0 6px;text-wrap:initial}
 .legal-text ul{padding-left:20px;margin:6px 0}.legal-text li{margin:4px 0}
 .legal-text p{margin:6px 0}
+/* bekleyen kayıt göstergesi (internet yokken) */
+.sync.wait{background:var(--crema,#d9a441);position:relative}
+.sync.wait[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:-9px;left:9px;font-size:10px;line-height:14px;min-width:14px;padding:0 3px;border-radius:7px;background:var(--crema,#d9a441);color:#2b1b14;font-weight:600;text-align:center}
+/* hesap: parçalı ve karma ödeme */
+.co-mode{align-self:flex-start}
+.co-l{align-items:center}.co-l>span:first-child{flex:1;min-width:0}.co-l .money{min-width:72px;text-align:end}
+.co-l .qty button{width:34px;height:34px}
+.co-quick{gap:8px}
+.co-mix{display:grid;gap:10px;background:var(--panel);border-radius:12px;padding:12px 14px}
+.co-mixbtn{justify-self:center}
+.tk-part{margin:4px 0 0}

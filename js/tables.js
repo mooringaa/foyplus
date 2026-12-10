@@ -70,40 +70,97 @@
     if (tableNo()) location.hash = '#masalar';
   }
 
+  /* ---------- hesap: tamamı ya da seçilen ürünler (parçalı), nakit / kart / ikisi birden (karma) ---------- */
   function checkout(no) {
-    const t = getTable(no); const sub = totalOf(t);
-    if (!sub) return;
-    const b = App.sheet(`Masa ${no} · Hesap`, `
-      <div class="bill">${t.items.map(l => `<div class="bill-l"><span>${l.qty} × ${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}</span><span class="money">${tl(l.price * l.qty)}</span></div>`).join('')}</div>
-      <label class="f"><span>İndirim (₺)</span><input id="disc" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0"></label>
-      <div class="bill-total"><span>Ödenecek</span><b class="money" id="pay-total">${tl(sub)}</b></div>
-      <div class="paygrid">
-        <button class="btn ok big" data-pay="nakit">Nakit</button>
-        <button class="btn ok big" data-pay="kart">Kart</button>
-      </div>`);
-    const disc = b.querySelector('#disc');
-    const net = () => Math.max(0, sub - (+disc.value || 0));
-    disc.oninput = () => b.querySelector('#pay-total').textContent = tl(net());
-    b.querySelectorAll('[data-pay]').forEach(btn => btn.onclick = async () => {
-      b.querySelectorAll('[data-pay]').forEach(x => x.disabled = true);
-      const total = net();
+    const t0 = getTable(no);
+    if (!totalOf(t0)) return;
+    const sel = {}; t0.items.forEach(l => sel[l.k] = l.qty);           // ödenecek adetler (varsayılan: hepsi)
+    let split = false, mixed = false;
+    const r2 = x => Math.round(x * 100) / 100;
+    const n = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : 0; };
+    const b = App.sheet(`Masa ${no} · Hesap`, '<div id="co"></div>');
+    const box = b.querySelector('#co');
+    let disc = '', cashPart = '';
+
+    const lines = () => getTable(no).items || [];
+    const chosen = () => lines().map(l => ({ ...l, pay: Math.min(l.qty, split ? sel[l.k] ?? 0 : l.qty) })).filter(l => l.pay > 0);
+    const sub = () => r2(chosen().reduce((a, l) => a + l.price * l.pay, 0));
+    const net = () => Math.max(0, r2(sub() - n(disc)));
+
+    function draw() {
+      const ls = lines(), all = !split || ls.every(l => (sel[l.k] ?? 0) >= l.qty);
+      box.innerHTML = `
+        <div class="seg co-mode" role="group" aria-label="Hesap"><button data-mode="all" aria-pressed="${!split}">Tamamı</button><button data-mode="split" aria-pressed="${split}">Ürün seçerek böl</button></div>
+        ${split ? '<p class="small muted" style="margin:0">Bu ödemeye girecek adetleri seçin. Kalanlar masada açık kalır.</p>' : ''}
+        <div class="bill">${ls.map(l => split ? `<div class="bill-l co-l">
+            <span>${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''} <small class="muted">${l.qty} adet</small></span>
+            <div class="qty"><button aria-label="Azalt" data-s="-1" data-k="${esc(l.k)}">−</button><span class="num">${sel[l.k] ?? 0}</span><button aria-label="Artır" data-s="1" data-k="${esc(l.k)}">+</button></div>
+            <span class="money">${tl(l.price * (sel[l.k] ?? 0))}</span></div>`
+          : `<div class="bill-l"><span>${l.qty} × ${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}</span><span class="money">${tl(l.price * l.qty)}</span></div>`).join('')}</div>
+        ${split ? `<div class="row co-quick"><button class="btn sm ghost" data-q="none">Hiçbiri</button><button class="btn sm ghost" data-q="all">Hepsi</button></div>` : ''}
+        <label class="f"><span>İndirim (₺)</span><input id="disc" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" value="${esc(disc)}"></label>
+        <div class="bill-total"><span>${split && !all ? 'Bu ödeme' : 'Ödenecek'}</span><b class="money" id="pay-total">${tl(net())}</b></div>
+        ${split && !all ? `<p class="small muted" style="margin:0">Masada kalacak: <b class="money">${tl(totalOf(getTable(no)) - sub())}</b></p>` : ''}
+        ${mixed ? `<div class="co-mix">
+            <label class="f"><span>Nakit kısmı (₺)</span><input id="cash-part" type="number" inputmode="decimal" min="0" step="any" value="${esc(cashPart)}" placeholder="ör. 100"></label>
+            <p class="small" style="margin:0" id="card-part"></p>
+            <div class="paygrid"><button class="btn" data-mix="off">Vazgeç</button><button class="btn ok big" data-pay="karma">Nakit + kart al</button></div></div>`
+          : `<div class="paygrid"><button class="btn ok big" data-pay="nakit">Nakit</button><button class="btn ok big" data-pay="kart">Kart</button></div>
+            <button class="btn ghost sm co-mixbtn" data-mix="on">Nakit + kart (karma ödeme)</button>`}`;
+      upd();
+    }
+    function upd() {
+      const tot = box.querySelector('#pay-total'); if (tot) tot.textContent = tl(net());
+      const cp = box.querySelector('#card-part'); if (!cp) return;
+      const c = n(cashPart), rest = r2(net() - c);
+      cp.innerHTML = c <= 0 || rest <= 0 ? '<span class="auth-err">Nakit kısmı 0 ile toplam arasında olmalı.</span>' : `Kart ile alınacak: <b class="money">${tl(rest)}</b>`;
+    }
+    box.oninput = e => {
+      if (e.target.id === 'disc') { disc = e.target.value; upd(); if (mixed) upd(); }
+      if (e.target.id === 'cash-part') { cashPart = e.target.value; upd(); }
+    };
+    box.onclick = async e => {
+      const x = e.target.closest('button'); if (!x) return;
+      if (x.dataset.mode) { split = x.dataset.mode === 'split'; if (split) lines().forEach(l => sel[l.k] = 0); return draw(); }
+      if (x.dataset.s) { const l = lines().find(l => l.k === x.dataset.k); if (l) sel[l.k] = Math.max(0, Math.min(l.qty, (sel[l.k] ?? 0) + +x.dataset.s)); return draw(); }
+      if (x.dataset.q) { lines().forEach(l => sel[l.k] = x.dataset.q === 'all' ? l.qty : 0); return draw(); }
+      if (x.dataset.mix) { mixed = x.dataset.mix === 'on'; return draw(); }
+      if (x.dataset.pay) pay(x.dataset.pay);
+    };
+
+    function pay(method) {
+      const items = chosen(); if (!items.length) return toast('Ödenecek ürün seçin');
+      const s = sub(), total = net();
+      let payments;
+      if (method === 'karma') {
+        const c = r2(n(cashPart)), rest = r2(total - c);
+        if (c <= 0 || rest <= 0) return upd();
+        payments = [{ method: 'nakit', amount: c }, { method: 'kart', amount: rest }];
+      }
+      const t = clone(getTable(no));
       const order = {
         ts: Date.now(), openedAt: t.openedAt || null, table: no, source: 'masa', historical: false,
-        items: t.items.map(({ pid, name, variant, price, cost, qty }) => ({ pid, name, variant, price, cost, qty })),
-        subtotal: sub, discount: sub - total, total, cost: t.items.reduce((a, l) => a + (l.cost || 0) * l.qty, 0), payment: btn.dataset.pay,
+        items: items.map(({ pid, name, variant, price, cost, pay }) => ({ pid, name, variant, price, cost, qty: pay })),
+        subtotal: s, discount: r2(s - total), total, cost: r2(items.reduce((a, l) => a + (l.cost || 0) * l.pay, 0)), payment: method,
+        ...(payments ? { payments } : {}),
       };
-      try {
-        await Store.addDoc('orders', order);
-      } catch (e) {
-        console.error(e); toast('Fiş kaydedilemedi, tekrar deneyin');
-        b.querySelectorAll('[data-pay]').forEach(x => x.disabled = false); return;
+      if (!Store.queue('orders', order)) return;                           // internet yoksa kuyrukta bekler, sonra yazılır
+      const paid = new Map(items.map(l => [l.k, l.pay]));
+      t.items = t.items.map(l => ({ ...l, qty: l.qty - (paid.get(l.k) || 0) })).filter(l => l.qty > 0);
+      const label = method === 'karma' ? 'nakit + kart' : method === 'kart' ? 'kartla' : 'nakit';
+      if (t.items.length) {                                                  // parçalı: kalanlar masada
+        save('tables', { ...t, updatedAt: Date.now(), partPaid: r2((t.partPaid || 0) + total) });
+        today.total += total; today.count++;
+        App.closeSheet(); toast(`Masa ${no} · ${tl(total)} ${label} alındı · ${countOf(t)} ürün açık`);
+        return;
       }
-      save('tables', { id: t.id, no, state: 'paid', items: [], paidAt: Date.now(), lastTotal: total, lastPayment: order.payment, updatedAt: Date.now() });
+      save('tables', { id: t.id, no, state: 'paid', items: [], paidAt: Date.now(), lastTotal: r2(total + (t.partPaid || 0)), lastPayment: method, updatedAt: Date.now() });
       today.total += total; today.count++;
       App.closeSheet();
-      toast(`Masa ${no} · ${tl(total)} ${order.payment === 'kart' ? 'kartla' : 'nakit'} alındı ✓`);
+      toast(`Masa ${no} · ${tl(total)} ${label} alındı ✓`);
       location.hash = '#masalar';
-    });
+    }
+    draw();
   }
 
   function moveTable(no) {
@@ -192,7 +249,7 @@
           <div class="tc-top"><b>Masa ${t.no}</b></div>
           ${tableArt(has)}
           <div class="tc-info">${has ? `<div class="tc-total money">${tl(totalOf(t))}</div><div class="tc-meta">Dolu · ${countOf(t)} ürün · ${since(t.openedAt)}${st === 'paused' ? ' · Duraklatıldı' : ''}</div><span class="badge unpaid">Hesap alınmadı</span>`
-            : st === 'paid' ? `<div class="tc-free">Boş</div><div class="tc-meta">Son hesap ${tl(t.lastTotal)} · ${t.lastPayment === 'kart' ? 'Kart' : 'Nakit'} · ${since(t.paidAt)} önce</div>`
+            : st === 'paid' ? `<div class="tc-free">Boş</div><div class="tc-meta">Son hesap ${tl(t.lastTotal)} · ${t.lastPayment === 'kart' ? 'Kart' : t.lastPayment === 'karma' ? 'Nakit + kart' : 'Nakit'} · ${since(t.paidAt)} önce</div>`
             : '<div class="tc-free">Boş</div>'}</div>
         </a>`;
   }
@@ -226,6 +283,7 @@
               <b class="money tk-sum">${tl(l.price * l.qty)}</b></div>`).join('')}</div>`
           : `<div class="empty small">${st === 'paid' ? `Son hesap ${tl(t.lastTotal)} alındı. Yeni sipariş için ürünlere dokunun.` : 'Ürünlere dokunarak sipariş girin.'}</div>`}
           <div class="tk-total"><span>Toplam</span><b class="money">${tl(totalOf(t))}</b></div>
+          ${has && t.partPaid ? `<p class="small muted tk-part">Bu masadan daha önce <b class="money">${tl(t.partPaid)}</b> alındı; toplam kalan tutardır.</p>` : ''}
           <div class="tk-acts">
             ${st === 'open' && has ? '<button class="btn crema" data-act="pause">Duraklat</button>' : ''}
             ${st === 'paused' ? '<button class="btn primary" data-act="resume">Devam et</button>' : ''}

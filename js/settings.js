@@ -254,7 +254,7 @@
         const d = new Date(o.ts);
         rows.push([`${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`, o.table ? 'Masa ' + o.table : '',
           (o.items || []).map(l => `${l.qty}x ${l.name}${l.variant ? ' (' + l.variant + ')' : ''}`).join(', '),
-          num(o.subtotal ?? o.total), num(o.discount), num(o.total), num(o.cost), o.payment === 'kart' ? 'Kart' : o.payment === 'nakit' ? 'Nakit' : '', o.historical ? 'Eski fiş' : 'Masa']);
+          num(o.subtotal ?? o.total), num(o.discount), num(o.total), num(o.cost), Store.payLabel(o), o.historical ? 'Eski fiş' : 'Masa']);
       }
       download(`foyplus-fisler-${slug(Auth.business?.name)}-${stamp()}.csv`, '﻿' + rows.map(r => r.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
       toast(`${orders.length} fiş indirildi`);

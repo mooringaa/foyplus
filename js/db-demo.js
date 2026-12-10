@@ -156,6 +156,17 @@ window.DemoSupabase = () => {
       Object.assign(i, { used_by: uid, used_email: load().session.user.email, used_at: new Date().toISOString() });
       persist(); return { data: i.business_id, error: null };
     }
+    if (name === 'adjust_stock') {
+      if (!memberOf(args.p_business)) return { data: null, error: { message: 'yetki yok', code: '42501' } };
+      const ops = (mem.stockOps ||= {});
+      if (args.p_op) { if (ops[args.p_op]) return { data: null, error: null }; ops[args.p_op] = Date.now(); }
+      const r = T('ingredients').find(x => x.business_id === args.p_business && x.id === args.p_id);
+      if (!r) { persist(); return { data: null, error: null }; }
+      const old = clone(r);
+      r.data = { ...r.data, stock: Math.round(((+r.data.stock || 0) + (+args.p_delta || 0)) * 100) / 100 };
+      persist(); fire('ingredients', 'UPDATE', r, old);
+      return { data: r.data.stock, error: null };
+    }
     if (name !== 'create_business') return { data: null, error: { message: 'bilinmeyen fonksiyon' } };
     const nm = String(args.p_name || '').trim(); if (!nm) return { data: null, error: { message: 'İşletme adı gerekli' } };
     const total = (args.p_areas || []).reduce((a, x) => a + Math.max(0, Math.min(200, x.count | 0)), 0);

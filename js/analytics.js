@@ -43,7 +43,7 @@
   /* ---------- hesaplar ---------- */
   function summarize(orders) {
     const r = { rev: 0, cost: 0, n: orders.length, disc: 0, cash: 0, card: 0 };
-    for (const o of orders) { r.rev += o.total || 0; r.cost += o.cost || 0; r.disc += o.discount || 0; o.payment === 'kart' ? r.card += o.total || 0 : r.cash += o.total || 0; }
+    for (const o of orders) { r.rev += o.total || 0; r.cost += o.cost || 0; r.disc += o.discount || 0; const k = Store.payOf(o, 'kart'); r.card += k; r.cash += (o.total || 0) - k; }
     r.gross = r.rev - r.cost; return r;
   }
   function byProduct(orders) {
@@ -163,7 +163,7 @@
           ${data.orders.slice(0, 300).map(o => `<tr><td class="num">${new Date(o.ts).toLocaleString('tr-TR', period === 'day' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
             <td>${o.table ? 'Masa ' + esc(o.table) : o.historical ? '<span class="badge wait">Eski fiş</span>' : '—'}</td>
             <td class="small">${(o.items || []).map(l => `${l.qty}× ${esc(l.name)}${l.variant ? ' (' + esc(l.variant) + ')' : ''}`).join(', ')}</td>
-            <td>${o.payment === 'kart' ? 'Kart' : o.payment === 'nakit' ? 'Nakit' : '—'}</td>
+            <td>${esc(Store.payLabel(o)) || '—'}</td>
             <td class="r money"><b>${tl(o.total)}</b></td><td class="r"><button class="btn sm ghost" data-delord="${esc(o.id)}">Sil</button></td></tr>`).join('')}
         </tbody></table>${data.orders.length > 300 ? '<p class="small muted">İlk 300 fiş gösteriliyor.</p>' : ''}` : '<div class="empty small">Fiş yok.</div>'}
       </details>`;

@@ -90,5 +90,12 @@ window.SupaDB = (sb, bid) => {
     };
   }
 
-  return { doc, collection: t => query(t), businessId: bid };
+  /* sunucu fonksiyonu (ör. adjust_stock): işletme kimliği otomatik eklenir */
+  async function rpc(name, args = {}) {
+    const { data, error } = await sb.rpc(name, { p_business: bid, ...args });
+    if (error) fail(error, name);
+    return data;
+  }
+
+  return { doc, collection: t => query(t), rpc, businessId: bid };
 };

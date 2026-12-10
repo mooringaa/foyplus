@@ -137,7 +137,7 @@ window.Register = (() => {
   const inDay = (rec, orders) => orders.filter(o => !o.historical && o.ts >= rec.openedAt && o.ts <= rec.closedAt);
   function summary(rec, allOrders) {
     const os = allOrders ? inDay(rec, allOrders) : null;
-    const by = p => os.filter(o => o.payment === p).reduce((a, o) => a + (+o.total || 0), 0);
+    const by = p => os.reduce((a, o) => a + Store.payOf(o, p), 0);
     const cash = os ? by('nakit') : null, inn = sumMv(rec, 'in'), out = sumMv(rec, 'out');
     const expected = os ? r2((+rec.openingCash || 0) + cash + inn - out) : null;
     const diff = expected == null || rec.countedCash == null ? null : r2(rec.countedCash - expected);

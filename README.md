@@ -6,7 +6,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 
 | Bölüm | Ne yapar |
 |---|---|
-| **Masalar** | Masaya dokun, ürünlere +1 bas. Sipariş bitince *Duraklat*, yeni ürün girince masa kendiliğinden devam eder. *Hesap al* ile nakit/kart seçilir, fiş kaydedilir. |
+| **Masalar** | Masaya dokun, ürünlere +1 bas. Sipariş bitince *Duraklat*, yeni ürün girince masa kendiliğinden devam eder. *Hesap al* ile tamamı ya da **ürün seçerek bölünmüş** hesap alınır; ödeme nakit, kart ya da **nakit + kart** olabilir. Kalan ürünler masada açık kalır. |
 | **Menü** | Ürünler, satış fiyatları, reçeteler (ör. Latte = 200 ml süt + 18 g kahve + 1 bardak) ve varyantlar (ör. laktozsuz süt). |
 | **Stok** | Malzemeler, paketli alım girişi (ör. 12 kutu süt), ortalama maliyet, sayım düzeltmesi, azalan stok uyarısı. |
 | **Analiz** | Günlük / haftalık / aylık / yıllık ciro, brüt kâr, ürün bazında kârlılık, ödeme dağılımı, saatlik yoğunluk, giderler. |
@@ -14,7 +14,8 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 
 ## Nasıl hesaplar
 
-- Bir ürün masaya eklendiğinde reçetesindeki malzemeler stoktan düşer; çıkarılırsa geri eklenir.
+- Bir ürün masaya eklendiğinde reçetesindeki malzemeler stoktan düşer; çıkarılırsa geri eklenir. Düşüm sunucuda **fark olarak** uygulanır (`adjust_stock`), böylece telefon ve bilgisayar aynı anda satış yapsa da stok bozulmaz.
+- İnternet giderse girilen siparişler, hesaplar ve stok hareketleri cihazda bekler (üstteki noktada sayı görünür) ve bağlantı gelince ya da uygulama yeniden açılınca gönderilir.
 - Her satır, eklendiği andaki satış fiyatını ve maliyetini saklar; analizler bu değerlerle yapılır.
 - Alım girildiğinde malzemenin birim maliyeti **ağırlıklı ortalama** ile güncellenir:
   `yeni maliyet = (eldeki stok × eski maliyet + alınan miktar × alış birim fiyatı) / toplam stok`
@@ -22,7 +23,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 
 ## Kurulum
 
-1. **Veritabanı:** `supabase/README.md` adımları — proje aç, `schema.sql`'i çalıştır, (varsa) `seed.sql` ile mevcut menüyü aktar, kullanıcıyı panelden ekle.
+1. **Veritabanı:** `supabase/README.md` adımları — proje aç, `schema.sql`'i çalıştır (güncellemeden sonra da tekrar çalıştırın; güvenlidir), (varsa) `seed.sql` ile mevcut menüyü aktar, kullanıcıyı panelden ekle.
 2. **Ayar:** `js/config.js` → Supabase Project URL + anon key.
 3. **Yayın:** GitHub → repo **Settings → Pages → Source: Deploy from a branch → main / (root)**.
    Adres: `https://<kullanıcı>.github.io/foyplus/`
