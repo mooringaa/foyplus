@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Menü</title>
+<meta name="theme-color" content="#2b1b14">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/qr.css">
+</head>
+<body>
+<header class="q-top">
+  <div class="q-brand"><b id="q-name">Menü</b><small id="q-table"></small></div>
+</header>
+<main id="q-main"><div class="q-boot"><div class="q-spin"></div><p>Menü yükleniyor…</p></div></main>
+<div class="q-bar" id="q-bar" hidden></div>
+<div class="q-sheet-wrap" id="q-sheet" hidden><div class="q-sheet-bg" data-close></div><div class="q-sheet" role="dialog" aria-modal="true"><div id="q-sheet-body"></div></div></div>
+<div class="q-toast" id="q-toast" role="status" aria-live="polite"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/db-demo.js"></script>
+<script src="js/qr.js"></script>
+</body>
+</html>

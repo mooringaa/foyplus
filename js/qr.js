@@ -1,0 +1,126 @@
+/* FöyPlus — QR menü (müşteri sayfası, giriş gerektirmez)
+ * Adres: qr.html?b=<işletme kimliği>&m=<masa no>
+ * Menüyü public_menu() ile okur; QR sipariş açıksa sepeti qr_order() ile gönderir.
+ * Sipariş kafedeki FöyPlus'ta Paket ekranına düşer, personel onaylayınca masanın adisyonuna eklenir.
+ */
+(() => {
+  const cfg = window.FOY_CONFIG || {}, q = new URLSearchParams(location.search);
+  const bid = q.get('b') || '', table = parseInt(q.get('m'), 10) || null;
+  const sb = cfg.url && cfg.key && window.supabase?.createClient
+    ? window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: false, autoRefreshToken: false } })
+    : window.DemoSupabase?.();
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nf = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
+  const tl = n => '₺' + nf.format(Math.round((+n || 0) * 100) / 100);
+  let menu = null, cat = '';
+  const cart = new Map();                     // pid|variant → {pid,name,variant,price,qty,note}
+  const canOrder = () => menu?.order && table && table <= (menu.tables || 0);
+  const cartCount = () => [...cart.values()].reduce((a, l) => a + l.qty, 0);
+  const cartTotal = () => [...cart.values()].reduce((a, l) => a + l.price * l.qty, 0);
+
+  let toastT;
+  function toast(m) { const t = $('#q-toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+
+  async function load() {
+    if (!bid || !sb) return fail('Bu QR kod geçersiz.', 'Lütfen garsona sorun.');
+    const { data, error } = await sb.rpc('public_menu', { p_business: bid });
+    if (error) return fail('Menü şu an açılamadı.', 'İnternet bağlantınızı kontrol edip sayfayı yenileyin.');
+    if (!data) return fail('Menü kapalı.', 'Lütfen garsondan menü isteyin.');
+    menu = data;
+    document.title = `${menu.name} · Menü`;
+    $('#q-name').textContent = menu.name;
+    $('#q-table').textContent = table ? `Masa ${table}` : '';
+    render();
+  }
+  function fail(h, p) { $('#q-main').innerHTML = `<div class="q-empty"><h2>${esc(h)}</h2><p>${esc(p)}</p></div>`; }
+
+  const priceOf = (p, v) => (+p.price || 0) + (+(p.variants || []).find(x => x.name === v)?.priceDelta || 0);
+  const qtyOf = pid => [...cart.values()].filter(l => l.pid === pid).reduce((a, l) => a + l.qty, 0);
+
+  function render() {
+    const cats = [...new Set(menu.products.map(p => p.cat))];
+    const groups = cats.filter(c => !cat || c === cat).map(c => ({ c, ps: menu.products.filter(p => p.cat === c) }));
+    $('#q-main').innerHTML = `
+      ${menu.welcome ? `<p class="q-welcome">${esc(menu.welcome)}</p>` : ''}
+      ${!canOrder() && menu.order && !table ? '<p class="q-info">Sipariş vermek için masanızdaki QR kodu okutun.</p>' : ''}
+      ${cats.length > 1 ? `<nav class="q-cats"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</nav>` : ''}
+      ${groups.map(g => `<section class="q-grp"><h2>${esc(g.c)}</h2>
+        ${g.ps.map(p => `<article class="q-item">
+          <div class="q-info-col"><b>${esc(p.name)}</b>${p.desc ? `<small>${esc(p.desc)}</small>` : ''}
+            ${p.variants.length ? `<div class="q-vars">${p.variants.map(v => `<span>${esc(v.name)}${v.priceDelta ? ` ${v.priceDelta > 0 ? '+' : ''}${tl(v.priceDelta)}` : ''}</span>`).join('')}</div>` : ''}</div>
+          <div class="q-right"><span class="q-price">${tl(p.price)}</span>
+            ${canOrder() ? `<button class="q-add" data-add="${esc(p.id)}" aria-label="${esc(p.name)} ekle">${qtyOf(p.id) ? `<i>${qtyOf(p.id)}</i>` : '+'}</button>` : ''}</div>
+        </article>`).join('')}</section>`).join('') || '<div class="q-empty"><p>Menüde ürün yok.</p></div>'}
+      <p class="q-foot">Fiyatlara KDV dahildir.</p>`;
+    bar();
+  }
+
+  function bar() {
+    const b = $('#q-bar'), n = cartCount();
+    b.hidden = !canOrder() || !n;
+    if (!b.hidden) b.innerHTML = `<button class="q-bar-btn" data-cart><span>Sepet · ${n} ürün</span><b>${tl(cartTotal())}</b></button>`;
+  }
+
+  /* ---------- alt pencere ---------- */
+  function sheet(html) { $('#q-sheet-body').innerHTML = html; $('#q-sheet').hidden = false; document.body.style.overflow = 'hidden'; return $('#q-sheet-body'); }
+  function close() { $('#q-sheet').hidden = true; document.body.style.overflow = ''; }
+
+  function add(pid) {
+    const p = menu.products.find(x => x.id === pid); if (!p) return;
+    if (!p.variants.length) return put(p, '');
+    const b = sheet(`<h3>${esc(p.name)}</h3><div class="q-pick">${[{ name: '' }, ...p.variants].map(v => `<button data-v="${esc(v.name)}"><span>${esc(v.name || 'Standart')}</span><b>${tl(priceOf(p, v.name))}</b></button>`).join('')}</div>
+      <button class="q-btn ghost" data-close>Vazgeç</button>`);
+    b.onclick = e => { const x = e.target.closest('[data-v]'); if (x) { put(p, x.dataset.v); close(); } };
+  }
+  function put(p, v) {
+    const k = p.id + '|' + v, l = cart.get(k) || { pid: p.id, name: p.name, variant: v, price: priceOf(p, v), qty: 0, note: '' };
+    if (l.qty >= 20) return; l.qty++; cart.set(k, l);
+    toast(`${p.name}${v ? ' · ' + v : ''} sepete eklendi`); render();
+  }
+
+  function cartSheet() {
+    const lines = [...cart.entries()];
+    if (!lines.length) return close();
+    const b = sheet(`<h3>Masa ${table} · Sepet</h3>
+      <div class="q-lines">${lines.map(([k, l]) => `<div class="q-line">
+        <div class="q-l-top"><span><b>${esc(l.name)}</b>${l.variant ? ` <small>${esc(l.variant)}</small>` : ''}</span>
+          <div class="q-qty"><button data-q="-1" data-k="${esc(k)}" aria-label="Azalt">−</button><span>${l.qty}</span><button data-q="1" data-k="${esc(k)}" aria-label="Artır">+</button></div>
+          <b class="q-sum">${tl(l.price * l.qty)}</b></div>
+        <input class="q-note" data-k="${esc(k)}" maxlength="80" placeholder="Not (ör. şekersiz)" value="${esc(l.note)}"></div>`).join('')}</div>
+      <label class="q-f"><span>Siparişe not</span><input id="q-gnote" maxlength="160" placeholder="ör. hepsi birlikte gelsin"></label>
+      <div class="q-total"><span>Toplam</span><b>${tl(cartTotal())}</b></div>
+      <p class="q-small">Siparişiniz garsonun onayından sonra hazırlanır. Ödemeyi masada yaparsınız.</p>
+      <button class="q-btn primary" id="q-send">Siparişi gönder</button>
+      <button class="q-btn ghost" data-close>Menüye dön</button>`);
+    b.oninput = e => { const k = e.target.dataset.k; if (k && cart.has(k)) cart.get(k).note = e.target.value; };
+    b.onclick = async e => {
+      const x = e.target.closest('button'); if (!x) return;
+      if (x.dataset.q) { const l = cart.get(x.dataset.k); l.qty = Math.min(20, l.qty + +x.dataset.q); if (l.qty <= 0) cart.delete(x.dataset.k); render(); return cartSheet(); }
+      if (x.id === 'q-send') send(x, b.querySelector('#q-gnote').value.trim());
+    };
+  }
+
+  async function send(btn, note) {
+    btn.disabled = true; btn.textContent = 'Gönderiliyor…';
+    const items = [...cart.values()].map(l => ({ pid: l.pid, variant: l.variant, qty: l.qty, note: l.note.trim() }));
+    const { data, error } = await sb.rpc('qr_order', { p_business: bid, p_table: table, p_items: items, p_note: note || null });
+    if (error) {
+      btn.disabled = false; btn.textContent = 'Siparişi gönder';
+      return toast(/sık/.test(error.message) ? 'Çok sık sipariş gönderildi; lütfen garsona seslenin.' : /kapalı/.test(error.message) ? 'Masadan sipariş şu an kapalı; lütfen garsona seslenin.' : 'Sipariş gönderilemedi. Tekrar deneyin.');
+    }
+    cart.clear(); render();
+    sheet(`<div class="q-done"><div class="q-check">✓</div><h3>Siparişiniz alındı</h3>
+      <p>Masa ${table} · Sipariş no <b>${esc(data?.code || '')}</b></p><p class="q-small">Garsonumuz onaylayınca hazırlanacak. Afiyet olsun!</p>
+      <button class="q-btn primary" data-close>Tamam</button></div>`);
+  }
+
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-close]')) return close();
+    const c = e.target.closest('[data-cat]'); if (c && !c.closest('.q-sheet')) { cat = c.dataset.cat; render(); window.scrollTo({ top: 0 }); return; }
+    const a = e.target.closest('[data-add]'); if (a) return add(a.dataset.add);
+    if (e.target.closest('[data-cart]')) return cartSheet();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  load();
+})();

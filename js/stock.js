@@ -52,6 +52,7 @@
 
     const toProduct = () => ({
       id: d.id, name: d.name.trim(), cat: d.cat.trim(), price: n(d.price), sort: d.sort ?? 0,
+      ...(String(d.desc || '').trim() ? { desc: String(d.desc).trim().slice(0, 140) } : {}), ...(d.qrHidden ? { qrHidden: true } : {}),
       recipe: d.recipe.filter(r => r.ing && n(r.qty) > 0).map(r => ({ ing: r.ing, qty: n(r.qty) })),
       variants: d.variants.filter(v => v.name.trim()).map(v => ({
         name: v.name.trim(), priceDelta: n(v.priceDelta),
@@ -63,7 +64,7 @@
     });
     function collect() {
       const q = s => body.querySelector(s);
-      d.name = q('#p-name').value; d.cat = q('#p-cat').value; d.price = q('#p-price').value;
+      d.name = q('#p-name').value; d.cat = q('#p-cat').value; d.price = q('#p-price').value; d.desc = q('#p-desc').value; d.qrHidden = q('#p-qrh').checked;
       body.querySelectorAll('[data-r]').forEach(row => { const r = d.recipe[+row.dataset.r]; r.ing = row.querySelector('select').value; r.qty = row.querySelector('input').value; });
       body.querySelectorAll('[data-v]').forEach(row => {
         const v = d.variants[+row.dataset.v], g = s => row.querySelector(s).value;
@@ -87,6 +88,10 @@
           <label class="f" style="flex:2 1 220px"><span>Ürün adı</span><input id="p-name" value="${esc(d.name)}" placeholder="ör. Latte"></label>
           <label class="f"><span>Kategori</span><input id="p-cat" list="cats" value="${esc(d.cat)}" placeholder="ör. Sıcak kahveler"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
           <label class="f"><span>Satış fiyatı (₺)</span><input id="p-price" type="number" inputmode="decimal" min="0" step="any" value="${esc(d.price)}"></label>
+        </div>
+        <div class="row">
+          <label class="f" style="flex:3 1 260px"><span>Açıklama <small class="muted">(QR menüde görünür, isteğe bağlı)</small></span><input id="p-desc" maxlength="140" value="${esc(d.desc || '')}" placeholder="ör. Çift shot espresso, buharlanmış süt"></label>
+          <label class="chk" style="align-self:end;padding-bottom:10px"><input type="checkbox" id="p-qrh" ${d.qrHidden ? 'checked' : ''}> <span>QR menüde gizle</span></label>
         </div>
         <div class="sub"><h3>Reçete</h3><p class="small muted">Bir porsiyonda kullanılan malzemeler. Satışta bu miktarlar stoktan düşer.</p></div>
         <div class="rlist">${d.recipe.map((r, i) => `<div class="rrow" data-r="${i}">

@@ -117,6 +117,31 @@ window.DemoSupabase = () => {
 
   async function rpc(name, args) {
     await wait(250);
+    /* QR menü: giriş gerektirmez (gerçek şemadaki public_menu / qr_order ile aynı kurallar) */
+    if (name === 'public_menu' || name === 'qr_order') {
+      const s = T('settings').find(r => r.business_id === args.p_business && r.id === 'main')?.data || {};
+      const prods = T('products').filter(r => r.business_id === args.p_business && !r.data.qrHidden).map(r => r.data);
+      if (name === 'public_menu') {
+        if (!s.qr?.menu) return { data: null, error: null };
+        const b = T('businesses').find(x => x.id === args.p_business);
+        return { data: { name: b?.name || '', order: !!s.qr.order, tables: s.tableCount || 0, welcome: s.qr.welcome || '',
+          products: prods.map(p => ({ id: p.id, name: p.name, cat: p.cat || 'Diğer', price: +p.price || 0, desc: p.desc || '', variants: (p.variants || []).map(v => ({ name: v.name, priceDelta: +v.priceDelta || 0 })) }))
+            .sort((a, b) => a.cat.localeCompare(b.cat, 'tr') || a.name.localeCompare(b.name, 'tr')) }, error: null };
+      }
+      if (!s.qr?.order) return { data: null, error: { message: 'QR sipariş kapalı', code: '42501' } };
+      const tno = args.p_table | 0; if (tno < 1 || tno > (s.tableCount || 0)) return { data: null, error: { message: 'Geçersiz masa' } };
+      const now = Date.now();
+      if (T('online_orders').filter(r => r.business_id === args.p_business && r.data.platform === 'qr' && r.data.table === tno && r.ts > now - 120000).length >= 3)
+        return { data: null, error: { message: 'Çok sık sipariş gönderildi; lütfen garsona seslenin' } };
+      const items = (args.p_items || []).slice(0, 30).map(it => { const p = prods.find(x => x.id === it.pid); if (!p) return null;
+        const v = (p.variants || []).find(x => x.name === it.variant); return { pid: p.id, name: p.name, variant: v?.name || '', qty: Math.min(20, Math.max(1, it.qty | 0)), price: (+p.price || 0) + (+v?.priceDelta || 0), note: String(it.note || '').slice(0, 80) }; }).filter(Boolean);
+      if (!items.length) return { data: null, error: { message: 'Ürün bulunamadı' } };
+      const id = 'qr_' + Math.random().toString(36).slice(2, 12), code = String(Math.floor(Math.random() * 1e4)).padStart(4, '0');
+      const total = items.reduce((a, l) => a + l.price * l.qty, 0);
+      const row = { business_id: args.p_business, id, data: { id, ts: now, platform: 'qr', table: tno, extId: id, code, status: 'new', items, total, payment: 'masada', delivery: 'masa', customer: { note: String(args.p_note || '').slice(0, 160) } }, ts: now };
+      T('online_orders').push(row); persist(); fire('online_orders', 'INSERT', row);
+      return { data: { id, code, total }, error: null };
+    }
     const uid = uidNow(); if (!uid) return { data: null, error: { message: 'Giriş gerekli' } };
     const own = bid => T('members').some(m => m.business_id === bid && m.user_id === uid && m.role === 'owner');
     const wipe = bid => { for (const t of Object.keys(load().t)) mem.t[t] = mem.t[t].filter(r => r.business_id !== bid && r.id !== bid); };

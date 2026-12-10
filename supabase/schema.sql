@@ -345,3 +345,73 @@ begin
 end $$;
 revoke all on function public.adjust_stock(uuid, text, numeric, text) from public, anon;
 grant execute on function public.adjust_stock(uuid, text, numeric, text) to authenticated;
+
+-- ============================================================
+-- QR menü ve masadan sipariş (giriş yapmamış müşteri)
+-- Müşteri tablolara doğrudan erişemez; yalnızca bu iki fonksiyonu çağırabilir.
+--   public_menu(işletme): QR menü açıksa ad, kategori, fiyat ve seçenekleri döndürür (reçete/maliyet asla).
+--   qr_order(işletme, masa, ürünler, not): QR sipariş açıksa siparişi online_orders'a "new" olarak yazar.
+--     Fiyatlar sunucuda menüden hesaplanır (müşterinin gönderdiği fiyata güvenilmez); masa başına 2 dakikada en fazla 3 sipariş.
+create or replace function public.public_menu(p_business uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare s jsonb; bname text;
+begin
+  select data into s from settings where business_id = p_business and id = 'main';
+  if s is null or coalesce((s->'qr'->>'menu')::boolean, false) = false then return null; end if;
+  select name into bname from businesses where id = p_business;
+  return jsonb_build_object(
+    'name', bname,
+    'order', coalesce((s->'qr'->>'order')::boolean, false),
+    'tables', coalesce((s->>'tableCount')::int, 0),
+    'welcome', coalesce(s->'qr'->>'welcome', ''),
+    'products', coalesce((
+      select jsonb_agg(jsonb_build_object(
+          'id', p.id, 'name', p.data->>'name', 'cat', coalesce(nullif(p.data->>'cat', ''), 'Diğer'),
+          'price', coalesce((p.data->>'price')::numeric, 0), 'desc', coalesce(p.data->>'desc', ''),
+          'variants', coalesce((select jsonb_agg(jsonb_build_object('name', e.value->>'name', 'priceDelta', coalesce((e.value->>'priceDelta')::numeric, 0)))
+                                from jsonb_array_elements(coalesce(p.data->'variants', '[]'::jsonb)) e), '[]'::jsonb))
+        order by coalesce(nullif(p.data->>'cat', ''), 'Diğer'), (p.data->>'sort')::numeric nulls last, p.data->>'name')
+      from products p where p.business_id = p_business and coalesce((p.data->>'qrHidden')::boolean, false) = false), '[]'::jsonb));
+end $$;
+
+create or replace function public.qr_order(p_business uuid, p_table int, p_items jsonb, p_note text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare s jsonb; it jsonb; p jsonb; v jsonb; q int; price numeric; items jsonb := '[]'::jsonb; total numeric := 0;
+        oid text; code text; recent int; now_ms bigint := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+begin
+  select data into s from settings where business_id = p_business and id = 'main';
+  if s is null or coalesce((s->'qr'->>'order')::boolean, false) = false then raise exception 'QR sipariş kapalı' using errcode = '42501'; end if;
+  if p_table is null or p_table < 1 or p_table > coalesce((s->>'tableCount')::int, 0) then raise exception 'Geçersiz masa' using errcode = '22023'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 30 then raise exception 'Geçersiz sipariş' using errcode = '22023'; end if;
+  select count(*) into recent from online_orders
+   where business_id = p_business and ts > now_ms - 120000 and data->>'platform' = 'qr' and data->>'table' = p_table::text;
+  if recent >= 3 then raise exception 'Çok sık sipariş gönderildi; lütfen garsona seslenin' using errcode = '54000'; end if;
+
+  for it in select value from jsonb_array_elements(p_items) loop
+    select data into p from products where business_id = p_business and id = it->>'pid';
+    if p is null or coalesce((p->>'qrHidden')::boolean, false) then continue; end if;
+    q := least(20, greatest(1, coalesce((it->>'qty')::int, 1)));
+    price := coalesce((p->>'price')::numeric, 0); v := null;
+    if coalesce(it->>'variant', '') <> '' then
+      select e.value into v from jsonb_array_elements(coalesce(p->'variants', '[]'::jsonb)) e where e.value->>'name' = it->>'variant' limit 1;
+      if v is not null then price := price + coalesce((v->>'priceDelta')::numeric, 0); end if;
+    end if;
+    items := items || jsonb_build_array(jsonb_build_object('pid', it->>'pid', 'name', p->>'name', 'variant', coalesce(v->>'name', ''),
+      'qty', q, 'price', price, 'note', left(coalesce(it->>'note', ''), 80)));
+    total := total + price * q;
+  end loop;
+  if jsonb_array_length(items) = 0 then raise exception 'Ürün bulunamadı' using errcode = '22023'; end if;
+
+  oid := 'qr_' || substr(md5(random()::text || clock_timestamp()::text), 1, 14);
+  code := lpad(floor(random() * 10000)::int::text, 4, '0');
+  insert into online_orders (business_id, id, data, ts) values (p_business, oid, jsonb_build_object(
+    'id', oid, 'ts', now_ms, 'platform', 'qr', 'table', p_table, 'extId', oid, 'code', code, 'status', 'new',
+    'items', items, 'total', total, 'payment', 'masada', 'delivery', 'masa',
+    'customer', jsonb_build_object('note', left(coalesce(p_note, ''), 160))), now_ms);
+  return jsonb_build_object('id', oid, 'code', code, 'total', total);
+end $$;
+
+revoke all on function public.public_menu(uuid) from public;
+revoke all on function public.qr_order(uuid, int, jsonb, text) from public;
+grant execute on function public.public_menu(uuid) to anon, authenticated;
+grant execute on function public.qr_order(uuid, int, jsonb, text) to anon, authenticated;

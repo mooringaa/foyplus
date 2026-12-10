@@ -30,26 +30,27 @@
   }
 
   /* ---------- sipariş işlemleri ---------- */
-  function addItem(no, p, variant = '') {
-    if (!S.register) { Register.ensureOpen().then(ok => ok && addItem(no, p, variant)); return; }   // kasa kapalıysa önce aç
+  const lineKey = (pid, variant, note) => pid + '|' + (variant || '') + (note ? '|' + note : '');
+  function addItem(no, p, variant = '', note = '', qty = 1) {
+    if (!S.register) { Register.ensureOpen().then(ok => ok && addItem(no, p, variant, note, qty)); return; }   // kasa kapalıysa önce aç
     const t = clone(getTable(no));
-    const k = p.id + '|' + variant;
+    const k = lineKey(p.id, variant, note);
     let line = t.items.find(l => l.k === k);
     if (!line) {
-      line = { k, pid: p.id, name: p.name, variant, price: priceOf(p, variant), cost: Math.round(costOf(p, variant) * 100) / 100, qty: 0, recipe: recipeOf(p, variant) };
+      line = { k, pid: p.id, name: p.name, variant, price: priceOf(p, variant), cost: Math.round(costOf(p, variant) * 100) / 100, qty: 0, recipe: recipeOf(p, variant), ...(note ? { note } : {}) };
       t.items.push(line);
     }
-    line.qty++;
+    line.qty += qty;
     if (t.state === 'empty' || t.state === 'paid') { t.openedAt = Date.now(); t.items = t.items.filter(l => l.qty > 0); }
     t.state = 'open';                         // sipariş girmek duraklatmayı bırakır
     t.updatedAt = Date.now();
     save('tables', t);
-    moveStock(line.recipe, 1, -1);
+    moveStock(line.recipe, qty, -1);
   }
   function changeQty(no, k, delta) {
     const t = clone(getTable(no));
     const line = t.items.find(l => l.k === k); if (!line) return;
-    if (delta > 0) { const p = S.prod.get(line.pid); if (p) return addItem(no, p, line.variant); line.qty++; moveStock(line.recipe || [], 1, -1); }
+    if (delta > 0) { const p = S.prod.get(line.pid); if (p) return addItem(no, p, line.variant, line.note || ''); line.qty++; moveStock(line.recipe || [], 1, -1); }
     else { line.qty--; moveStock(line.recipe || [], 1, +1); }
     t.items = t.items.filter(l => l.qty > 0);
     if (!t.items.length) { t.state = 'empty'; delete t.openedAt; }
@@ -95,10 +96,10 @@
         <div class="seg co-mode" role="group" aria-label="Hesap"><button data-mode="all" aria-pressed="${!split}">Tamamı</button><button data-mode="split" aria-pressed="${split}">Ürün seçerek böl</button></div>
         ${split ? '<p class="small muted" style="margin:0">Bu ödemeye girecek adetleri seçin. Kalanlar masada açık kalır.</p>' : ''}
         <div class="bill">${ls.map(l => split ? `<div class="bill-l co-l">
-            <span>${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''} <small class="muted">${l.qty} adet</small></span>
+            <span>${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}${l.note ? ` <i>· ${esc(l.note)}</i>` : ''} <small class="muted">${l.qty} adet</small></span>
             <div class="qty"><button aria-label="Azalt" data-s="-1" data-k="${esc(l.k)}">−</button><span class="num">${sel[l.k] ?? 0}</span><button aria-label="Artır" data-s="1" data-k="${esc(l.k)}">+</button></div>
             <span class="money">${tl(l.price * (sel[l.k] ?? 0))}</span></div>`
-          : `<div class="bill-l"><span>${l.qty} × ${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}</span><span class="money">${tl(l.price * l.qty)}</span></div>`).join('')}</div>
+          : `<div class="bill-l"><span>${l.qty} × ${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}${l.note ? ` <i>· ${esc(l.note)}</i>` : ''}</span><span class="money">${tl(l.price * l.qty)}</span></div>`).join('')}</div>
         ${split ? `<div class="row co-quick"><button class="btn sm ghost" data-q="none">Hiçbiri</button><button class="btn sm ghost" data-q="all">Hepsi</button></div>` : ''}
         ${window.Loyalty?.html(loy, chosen()) || ''}
         <label class="f"><span>İndirim (₺)</span><input id="disc" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" value="${esc(disc)}"></label>
@@ -147,7 +148,7 @@
       const t = clone(getTable(no));
       const order = {
         ts: Date.now(), openedAt: t.openedAt || null, table: no, source: 'masa', historical: false,
-        items: items.map(({ pid, name, variant, price, cost, pay }) => ({ pid, name, variant, price, cost, qty: pay })),
+        items: items.map(({ pid, name, variant, price, cost, pay, note }) => ({ pid, name, variant, price, cost, qty: pay, ...(note ? { note } : {}) })),
         subtotal: s, discount: r2(s - total), total, cost: r2(items.reduce((a, l) => a + (l.cost || 0) * l.pay, 0)), payment: method,
         ...(payments ? { payments } : {}),
         ...(loyalty ? { loyalty } : {}),
@@ -169,6 +170,45 @@
       location.hash = '#masalar';
     }
     draw();
+  }
+
+  /* ---------- satır notu (şekersiz, az buzlu…) ---------- */
+  const PRESETS = ['Şekersiz', 'Az şekerli', 'Orta şekerli', 'Şekerli', 'Az buzlu', 'Buzsuz', 'Ekstra sıcak', 'Ilık', 'Paket', 'Önce bunu getir'];
+  function noteSheet(no, k) {
+    const line = getTable(no).items.find(l => l.k === k); if (!line) return;
+    const presets = S.settings.notePresets?.length ? S.settings.notePresets : PRESETS;
+    const b = App.sheet(`${line.name}${line.variant ? ' · ' + line.variant : ''} — not`, `
+      <div class="chips note-chips">${presets.map(x => `<button type="button" data-p="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <label class="f"><span>Not</span><input id="n-txt" maxlength="80" value="${esc(line.note || '')}" placeholder="ör. şekersiz, yanında su"></label>
+      ${line.qty > 1 ? `<div class="seg" role="group" aria-label="Uygula"><button data-one="1" aria-pressed="true">Sadece 1 adedine</button><button data-one="0" aria-pressed="false">${line.qty} adedin tümüne</button></div>` : ''}
+      <div class="sheet-foot">${line.note ? '<button class="btn ghost danger" data-clear style="margin-inline-end:auto">Notu sil</button>' : ''}<button class="btn" data-close>Vazgeç</button><button class="btn primary" data-ok>Kaydet</button></div>`);
+    const inp = b.querySelector('#n-txt'); let one = line.qty > 1;
+    b.onclick = e => {
+      const x = e.target.closest('button'); if (!x) return;
+      if (x.dataset.p) { const v = inp.value.trim(); inp.value = v && !v.split(', ').includes(x.dataset.p) ? v + ', ' + x.dataset.p : x.dataset.p; inp.focus(); return; }
+      if (x.dataset.one) { one = x.dataset.one === '1'; b.querySelectorAll('[data-one]').forEach(y => y.setAttribute('aria-pressed', y === x)); return; }
+      if ('clear' in x.dataset) { setNote(no, k, '', false); return App.closeSheet(); }
+      if ('ok' in x.dataset) { setNote(no, k, inp.value.trim().slice(0, 80), one); App.closeSheet(); }
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') b.querySelector('[data-ok]').click(); };
+  }
+  function setNote(no, k, note, one) {
+    const t = clone(getTable(no)), line = t.items.find(l => l.k === k); if (!line) return;
+    const nk = lineKey(line.pid, line.variant, note);
+    if (nk === k) return;
+    const into = t.items.find(l => l.k === nk);
+    const moved = one && line.qty > 1 ? 1 : line.qty;
+    if (into) into.qty += moved;
+    else { const nl = { ...line, k: nk, qty: moved }; if (note) nl.note = note; else delete nl.note; t.items.splice(t.items.indexOf(line) + (moved < line.qty ? 1 : 0), 0, nl); }
+    line.qty -= moved;
+    t.items = t.items.filter(l => l.qty > 0);
+    t.updatedAt = Date.now(); save('tables', t);
+  }
+  /* QR siparişini masaya ekle (Paket ekranından onaylanınca) */
+  function addLines(no, items) {
+    const go = () => { for (const l of items) { const p = S.prod.get(l.pid); if (p) addItem(no, p, l.variant || '', l.note || '', Math.max(1, l.qty | 0)); } };
+    if (!S.register) return Register.ensureOpen().then(ok => { if (ok) go(); return ok; });
+    go(); return Promise.resolve(true);
   }
 
   function moveTable(no) {
@@ -214,6 +254,10 @@
     return S.settings.sampleNote ? `<div class="note"><span class="grow">Menüdeki ürünler, reçeteler ve fiyatlar başlangıç için örnektir. <a href="#menu">Menü</a> ve <a href="#stok">Stok</a> bölümünden kendi değerlerinizi girin.</span><button class="btn sm" data-act="hide-note">Tamam</button></div>` : '';
   }
 
+  function qrStrip() {
+    const qs = window.Online?.pendingQr() || []; if (!qs.length) return '';
+    return `<a class="low-strip qr-strip" href="#paket"><span class="ls-ico" aria-hidden="true">QR</span><span class="grow"><b>Masadan sipariş bekliyor:</b> ${[...new Set(qs.map(o => 'Masa ' + o.table))].join(', ')}</span><span class="ls-go">Onayla →</span></a>`;
+  }
   function lowStrip() {
     const low = window.LowStock?.list() || [];
     if (!low.length) return '';
@@ -233,6 +277,7 @@
         <div class="head-acts">${window.Register?.chip() || ''}<button class="btn" data-act="settings">Masa sayısı: ${n}</button></div>
       </div>
       ${lowStrip()}
+      ${qrStrip()}
       <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>
       ${groups().map(g => `${g.name ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.count} masa</span></h3>` : ''}
       <div class="tgrid">${tables.slice(g.from, g.from + g.count).map(card).join('')}</div>`).join('')}`;
@@ -254,7 +299,7 @@
   function card(t) {
         const st = STATE[t.state] ? t.state : 'empty', has = countOf(t);
         return `<a class="tcard ${STATE[st].cls}" href="#masalar-${t.no}" aria-label="Masa ${t.no}, ${has ? 'dolu' : 'boş'}">
-          <div class="tc-top"><b>Masa ${t.no}</b></div>
+          <div class="tc-top"><b>Masa ${t.no}</b>${window.Online?.pendingTable(t.no) ? '<span class="badge qr">QR sipariş</span>' : ''}</div>
           ${tableArt(has)}
           <div class="tc-info">${has ? `<div class="tc-total money">${tl(totalOf(t))}</div><div class="tc-meta">Dolu · ${countOf(t)} ürün · ${since(t.openedAt)}${st === 'paused' ? ' · Duraklatıldı' : ''}</div><span class="badge unpaid">Hesap alınmadı</span>`
             : st === 'paid' ? `<div class="tc-free">Boş</div><div class="tc-meta">Son hesap ${tl(t.lastTotal)} · ${t.lastPayment === 'kart' ? 'Kart' : t.lastPayment === 'karma' ? 'Nakit + kart' : 'Nakit'} · ${since(t.paidAt)} önce</div>`
@@ -286,7 +331,8 @@
         <aside class="ticket" id="ticket">
           <div class="tk-head"><h2>Adisyon</h2>${has ? `<span class="badge ${st === 'paused' ? 'wait' : 'unpaid'}">${st === 'paused' ? 'Duraklatıldı' : 'Hesap alınmadı'}</span>` : st === 'paid' ? '<span class="badge ok">Hesap alındı ✓</span>' : ''}</div>
           ${has ? `<div class="tk-lines">${t.items.map(l => `<div class="tk-l">
-              <div class="tk-n"><b>${esc(l.name)}</b>${l.variant ? `<small>${esc(l.variant)}</small>` : ''}<small class="money">${tl(l.price)}</small></div>
+              <div class="tk-n"><b>${esc(l.name)}</b>${l.variant ? `<small>${esc(l.variant)}</small>` : ''}<small class="money">${tl(l.price)}</small>
+                <button class="tk-note ${l.note ? 'has' : ''}" data-note="${esc(l.k)}">${l.note ? '✎ ' + esc(l.note) : '+ not'}</button></div>
               <div class="qty"><button aria-label="Azalt" data-q="-1" data-k="${esc(l.k)}">−</button><span class="num">${l.qty}</span><button aria-label="Artır" data-q="1" data-k="${esc(l.k)}">+</button></div>
               <b class="money tk-sum">${tl(l.price * l.qty)}</b></div>`).join('')}</div>`
           : `<div class="empty small">${st === 'paid' ? `Son hesap ${tl(t.lastTotal)} alındı. Yeni sipariş için ürünlere dokunun.` : 'Ürünlere dokunarak sipariş girin.'}</div>`}
@@ -312,6 +358,7 @@
 
   function onClick(e) {
     const no = tableNo();
+    const nb = e.target.closest('[data-note]'); if (nb) return noteSheet(no, nb.dataset.note);
     const a = e.target.closest('[data-act],[data-pid],[data-q],[data-cat]'); if (!a) return;
     if (a.dataset.pid) {
       const p = S.prod.get(a.dataset.pid); if (!p) return;
@@ -344,5 +391,5 @@
       if (no && no <= (S.settings.tableCount || 10) + 20) renderTable(el, no); else renderGrid(el);
     },
   });
-  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings };
+  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings, addLines };
 })();

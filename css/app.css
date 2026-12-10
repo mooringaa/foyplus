@@ -602,3 +602,20 @@ body:has(.sheet-wrap:not([hidden])) .toast.show{transform:translate(-50%,0)}
 .ol-mrow{display:grid;grid-template-columns:1fr minmax(160px,220px) auto;gap:10px;align-items:center}
 @media (max-width:600px){.ol-mrow{grid-template-columns:1fr auto}.ol-mrow select{grid-column:1/-1;grid-row:2}}
 code.sel{user-select:all;word-break:break-all;font-size:12.5px}
+/* satır notu */
+.tk-note{justify-self:start;border:0;background:none;padding:2px 0;color:var(--muted);font-size:13px;cursor:pointer;text-align:start}
+.tk-note.has{color:var(--ink);font-weight:500;background:var(--crema-soft);padding:2px 8px;border-radius:6px}
+.note-chips{gap:6px}.note-chips button{font-size:14px}
+/* QR */
+.p-qr{background:#1f7a55}
+.ol-table{background:var(--crema);color:#2b1b14;padding:2px 8px;border-radius:6px;font-size:13px}
+.badge.qr{background:#1f7a55;color:#fff;margin-inline-start:6px}
+.qr-strip .ls-ico{background:#1f7a55;color:#fff;font-size:10px}
+#print-qr{display:none}
+@media print{
+  body.printing-qr>*:not(#print-qr){display:none!important}
+  body.printing-qr #print-qr{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:6mm}
+  .pq-card{break-inside:avoid;border:1px dashed #999;border-radius:4mm;padding:5mm;display:grid;justify-items:center;gap:2mm;text-align:center;color:#000}
+  .pq-card svg{width:42mm;height:42mm}
+  .pq-biz{font-size:12pt}.pq-cta{font-size:9pt}.pq-table{font-size:16pt}
+}

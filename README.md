@@ -6,9 +6,10 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 
 | Bölüm | Ne yapar |
 |---|---|
-| **Masalar** | Masaya dokun, ürünlere +1 bas. Sipariş bitince *Duraklat*, yeni ürün girince masa kendiliğinden devam eder. *Hesap al* ile tamamı ya da **ürün seçerek bölünmüş** hesap alınır; ödeme nakit, kart ya da **nakit + kart** olabilir. Kalan ürünler masada açık kalır. |
+| **Masalar** | Masaya dokun, ürünlere +1 bas; satıra not ekle (şekersiz, az buzlu…). Sipariş bitince *Duraklat*, yeni ürün girince masa kendiliğinden devam eder. *Hesap al* ile tamamı ya da **ürün seçerek bölünmüş** hesap alınır; ödeme nakit, kart ya da **nakit + kart** olabilir. Kalan ürünler masada açık kalır. |
 | **Menü** | Ürünler, satış fiyatları, reçeteler (ör. Latte = 200 ml süt + 18 g kahve + 1 bardak) ve varyantlar (ör. laktozsuz süt). |
 | **Stok** | Malzemeler, paketli alım girişi (ör. 12 kutu süt), ortalama maliyet, sayım düzeltmesi, azalan stok uyarısı. |
+| **QR menü** | Masadaki QR'ı okutan müşteri menüyü görür, isterse sipariş verir (not ekleyerek). Sipariş Paket ekranına ve masa kartına düşer, onaylanınca masanın adisyonuna eklenir. Ayarlar → QR menü: aç/kapat, QR kodlarını yazdır. |
 | **Paket** | Yemeksepeti, Getir ve Trendyol Yemek siparişleri sesli uyarıyla düşer; kabul edince menü ürünüyle eşleşir, stoktan düşer ve ciroya girer. Durum: yeni → hazırlanıyor → hazır → teslim. |
 | **Sadakat** | Damga kartı: müşteri telefonuyla tanınır, seçili kategorilerdeki her ürün 1 damga; hedefe ulaşınca bir ürün bedava. Ayarlar → Sadakat programı. |
 | **Analiz** | Günlük / haftalık / aylık / yıllık ciro, brüt kâr, ürün bazında kârlılık, ödeme dağılımı, saatlik yoğunluk, giderler. |
@@ -56,5 +57,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | `supabase/seed.sql` | Claude sürümünden taşınan menü, malzemeler, açık masa |
 | `supabase/functions/read-receipt` | Fiş okuma sunucu fonksiyonu |
 | `js/loyalty.js` | Sadakat programı (damga kartı) |
-| `js/online.js` | Online siparişler (Paket ekranı) |
+| `js/online.js` | Online siparişler (Paket ekranı), QR menü ayarları ve QR yazdırma |
+| `qr.html`, `js/qr.js`, `css/qr.css` | Müşterinin gördüğü QR menü sayfası |
+| `js/vendor/qrcode.js` | QR kod üretici (MIT, Kazuhiko Arase) |
 | `supabase/functions/delivery-*` | Platform siparişlerini alan fonksiyonlar (bkz. supabase/README.md §5) |
