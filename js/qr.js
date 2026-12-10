@@ -35,7 +35,16 @@
   }
   function fail(h, p) { $('#q-main').innerHTML = `<div class="q-empty"><h2>${esc(h)}</h2><p>${esc(p)}</p></div>`; }
 
-  const priceOf = (p, v) => (+p.price || 0) + (+(p.variants || []).find(x => x.name === v)?.priceDelta || 0);
+  const listOf = (p, v) => (+p.price || 0) + (+(p.variants || []).find(x => x.name === v)?.priceDelta || 0);
+  /* happy hour (sunucu da aynı kuralla hesaplar; burada yalnızca gösterim) */
+  const toMin = s => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function happy(p) {
+    const at = new Date(), dow = (at.getDay() + 6) % 7 + 1, now = at.getHours() * 60 + at.getMinutes();
+    return (menu.happy || []).find(r => r.on !== false && +r.pct > 0 && (!r.days?.length || r.days.includes(dow))
+      && (() => { const a = toMin(r.from), b = toMin(r.to); return a <= b ? now >= a && now < b : now >= a || now < b; })()
+      && (!r.cats?.length || r.cats.includes(p.cat))) || null;
+  }
+  const priceOf = (p, v) => { const l = listOf(p, v), r = happy(p); return r ? Math.round(l * (100 - +r.pct)) / 100 : l; };
   const qtyOf = pid => [...cart.values()].filter(l => l.pid === pid).reduce((a, l) => a + l.qty, 0);
 
   function render() {
@@ -43,15 +52,16 @@
     const groups = cats.filter(c => !cat || c === cat).map(c => ({ c, ps: menu.products.filter(p => p.cat === c) }));
     $('#q-main').innerHTML = `
       ${menu.welcome ? `<p class="q-welcome">${esc(menu.welcome)}</p>` : ''}
+      ${(() => { const r = menu.products.map(happy).find(Boolean); return r ? `<p class="q-happy"><b>${esc(r.name || 'Happy hour')}</b> · ${r.cats?.length ? esc(r.cats.join(', ')) : 'tüm menüde'} %${esc(r.pct)} indirim · ${esc(r.to)}'a kadar</p>` : ''; })()}
       ${!canOrder() && menu.order && !table ? '<p class="q-info">Sipariş vermek için masanızdaki QR kodu okutun.</p>' : ''}
       ${cats.length > 1 ? `<nav class="q-cats"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</nav>` : ''}
       ${groups.map(g => `<section class="q-grp"><h2>${esc(g.c)}</h2>
-        ${g.ps.map(p => `<article class="q-item">
+        ${g.ps.map(p => { const hp = happy(p); return `<article class="q-item ${p.out ? 'out' : ''}">
           <div class="q-info-col"><b>${esc(p.name)}</b>${p.desc ? `<small>${esc(p.desc)}</small>` : ''}
             ${p.variants.length ? `<div class="q-vars">${p.variants.map(v => `<span>${esc(v.name)}${v.priceDelta ? ` ${v.priceDelta > 0 ? '+' : ''}${tl(v.priceDelta)}` : ''}</span>`).join('')}</div>` : ''}</div>
-          <div class="q-right"><span class="q-price">${tl(p.price)}</span>
-            ${canOrder() ? `<button class="q-add" data-add="${esc(p.id)}" aria-label="${esc(p.name)} ekle">${qtyOf(p.id) ? `<i>${qtyOf(p.id)}</i>` : '+'}</button>` : ''}</div>
-        </article>`).join('')}</section>`).join('') || '<div class="q-empty"><p>Menüde ürün yok.</p></div>'}
+          <div class="q-right">${p.out ? '<span class="q-out">Tükendi</span>' : `<span class="q-price">${hp ? `<s>${tl(p.price)}</s> ` : ''}${tl(priceOf(p, ''))}</span>`}
+            ${canOrder() && !p.out ? `<button class="q-add" data-add="${esc(p.id)}" aria-label="${esc(p.name)} ekle">${qtyOf(p.id) ? `<i>${qtyOf(p.id)}</i>` : '+'}</button>` : ''}</div>
+        </article>`; }).join('')}</section>`).join('') || '<div class="q-empty"><p>Menüde ürün yok.</p></div>'}
       <p class="q-foot">Fiyatlara KDV dahildir.</p>`;
     bar();
   }
@@ -67,7 +77,7 @@
   function close() { $('#q-sheet').hidden = true; document.body.style.overflow = ''; }
 
   function add(pid) {
-    const p = menu.products.find(x => x.id === pid); if (!p) return;
+    const p = menu.products.find(x => x.id === pid); if (!p || p.out) return;
     if (!p.variants.length) return put(p, '');
     const b = sheet(`<h3>${esc(p.name)}</h3><div class="q-pick">${[{ name: '' }, ...p.variants].map(v => `<button data-v="${esc(v.name)}"><span>${esc(v.name || 'Standart')}</span><b>${tl(priceOf(p, v.name))}</b></button>`).join('')}</div>
       <button class="q-btn ghost" data-close>Vazgeç</button>`);

@@ -23,15 +23,16 @@
         ${ps.map(p => {
           const c = costOf(p), pr = +p.price || 0, noRec = !(p.recipe || []).length;
           return `<tr data-edit="${esc(p.id)}">
-            <td><b>${esc(p.name)}</b>${(p.variants || []).length ? `<div class="small muted">${p.variants.map(v => esc(v.name) + ' ' + (v.priceDelta ? (v.priceDelta > 0 ? '+' : '') + tl(v.priceDelta) : '')).join(' · ')}</div>` : ''}</td>
+            <td><b>${esc(p.name)}</b>${Store.isOut(p) ? ' <span class="badge low">Tükendi</span>' : ''}${(p.variants || []).length ? `<div class="small muted">${p.variants.map(v => esc(v.name) + ' ' + (v.priceDelta ? (v.priceDelta > 0 ? '+' : '') + tl(v.priceDelta) : '')).join(' · ')}</div>` : ''}</td>
             <td class="r money">${tl(pr)}</td>
             <td class="r money cost">${noRec ? '<span class="muted">reçete yok</span>' : tl(c)}</td>
             <td class="r money cost">${noRec ? '' : tl(pr - c)}</td>
             <td class="r cost">${noRec || !pr ? '' : `<span class="marg ${(pr - c) / pr < .5 ? 'lo' : ''}">${pct((pr - c) / pr)}</span>`}</td>
-            <td class="r"><button class="btn sm" data-edit="${esc(p.id)}">Düzenle</button></td></tr>`;
+            <td class="r nowrap"><button class="btn sm ghost" data-out="${esc(p.id)}">${p.soldOut ? 'Satışa aç' : 'Tükendi'}</button> <button class="btn sm" data-edit="${esc(p.id)}">Düzenle</button></td></tr>`;
         }).join('')}</tbody></table>`).join('')
       : '<div class="empty">Henüz ürün yok. <b>+ Yeni ürün</b> ile başlayın; önce Stok bölümünden malzemeleri eklemek reçete girmeyi kolaylaştırır.</div>'}`;
     el.onclick = e => {
+      const o = e.target.closest('[data-out]'); if (o) { const p = S.prod.get(o.dataset.out); if (p) { save('products', { ...p, soldOut: !p.soldOut }); toast(`${p.name} ${p.soldOut ? 'tekrar satışta' : 'tükendi'}`); } return; }
       const a = e.target.closest('[data-act],[data-edit]'); if (!a) return;
       if (a.dataset.act === 'hide-note') return save('settings', { ...S.settings, id: 'main', sampleNote: false });
       if (a.dataset.act === 'new') return editProduct(null);
@@ -52,7 +53,7 @@
 
     const toProduct = () => ({
       id: d.id, name: d.name.trim(), cat: d.cat.trim(), price: n(d.price), sort: d.sort ?? 0,
-      ...(String(d.desc || '').trim() ? { desc: String(d.desc).trim().slice(0, 140) } : {}), ...(d.qrHidden ? { qrHidden: true } : {}),
+      ...(String(d.desc || '').trim() ? { desc: String(d.desc).trim().slice(0, 140) } : {}), ...(d.qrHidden ? { qrHidden: true } : {}), ...(d.soldOut ? { soldOut: true } : {}),
       recipe: d.recipe.filter(r => r.ing && n(r.qty) > 0).map(r => ({ ing: r.ing, qty: n(r.qty) })),
       variants: d.variants.filter(v => v.name.trim()).map(v => ({
         name: v.name.trim(), priceDelta: n(v.priceDelta),

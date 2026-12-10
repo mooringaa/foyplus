@@ -619,3 +619,24 @@ code.sel{user-select:all;word-break:break-all;font-size:12.5px}
   .pq-card svg{width:42mm;height:42mm}
   .pq-biz{font-size:12pt}.pq-cta{font-size:9pt}.pq-table{font-size:16pt}
 }
+/* tükendi ve happy hour */
+.pbtn.is-out{opacity:.55}.pbtn.is-out b{text-decoration:line-through}
+.out-tag{color:var(--coral)!important;font-weight:600}
+.pbtn.is-hh{border-color:#1f7a55}.hh-tag{color:#1f7a55!important;font-weight:600}
+.pbtn s,.tk-n s{color:var(--muted);font-weight:400}
+.out-toggle{margin-inline-start:auto}
+.out-toggle[aria-pressed=true]{background:var(--coral)!important;color:#fff!important;border-color:var(--coral)!important}
+.pgrid.outmode .pbtn{outline:2px dashed var(--coral);outline-offset:-4px}
+.hh-list{display:grid;gap:12px}.hh-rule{display:grid;gap:10px}.h-days,.h-cats{gap:6px}
+td.nowrap{white-space:nowrap}
+/* kişi başı bölme */
+.co-eq{display:grid;gap:10px;background:var(--panel);border-radius:12px;padding:12px 14px}
+.co-eq-n{display:flex;justify-content:space-between;align-items:center}
+.eq-seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
+.eq-seats span{border:1px dashed var(--line);border-radius:10px;padding:8px 6px;text-align:center;font-size:13px;min-height:36px}
+.eq-seats .paid{background:#1f7a55;color:#fff;border:0}
+.eq-seats .now{border:2px solid var(--crema);font-weight:600}
+.dr-steps{margin:0;padding-left:20px;display:grid;gap:6px}
+.chip-chk{position:relative;user-select:none}
+.chip-chk input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.chip-chk:has(input:focus-visible){outline:2px solid var(--crema);outline-offset:2px}

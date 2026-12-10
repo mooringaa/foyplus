@@ -61,3 +61,7 @@ main{max-width:720px;margin:0 auto;padding:12px 16px 120px}
 .q-check{width:64px;height:64px;border-radius:50%;background:var(--ok);color:#fff;font-size:34px;display:grid;place-items:center}
 .q-toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);opacity:0;background:var(--esp);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;transition:.2s;pointer-events:none;z-index:20;max-width:90vw}
 .q-toast.show{opacity:1;transform:translate(-50%,0)}
+.q-happy{background:#1f7a55;color:#fff;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}
+.q-price s{color:var(--muted);font-weight:400;font-size:13px}
+.q-item.out .q-info-col{opacity:.5}
+.q-out{font-size:13px;font-weight:600;color:var(--coral);border:1px solid var(--coral);border-radius:999px;padding:3px 10px}

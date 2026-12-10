@@ -49,6 +49,23 @@ window.Store = (() => {
   }
   const priceOf = (p, variantName) => (+p.price || 0) + (+((p.variants || []).find(v => v.name === variantName)?.priceDelta) || 0);
   const costOf = (p, variantName) => recipeOf(p, variantName).reduce((a, x) => a + (S.ing.get(x.ing)?.cost || 0) * x.qty, 0);
+  /* tükendi: elle işaretlenmiş ya da (ayar açıksa) reçetesindeki bir malzemenin stoğu bitmiş */
+  const isOut = p => !!p && (!!p.soldOut || (!!S.settings.autoSoldOut && (p.recipe || []).some(x => { const i = S.ing.get(x.ing); return i && (+i.stock || 0) <= 0; })));
+
+  /* happy hour: settings.happy = [{name, on, days:[1..7 (Pzt=1)], from:'14:00', to:'17:00', pct, cats:[]}] */
+  const toMin = s => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function happyRule(p, at = new Date()) {
+    const dow = (at.getDay() + 6) % 7 + 1, now = at.getHours() * 60 + at.getMinutes();
+    return (S.settings.happy || []).find(r => r.on !== false && +r.pct > 0
+      && (!r.days?.length || r.days.includes(dow))
+      && (() => { const a = toMin(r.from), b = toMin(r.to); return a <= b ? now >= a && now < b : now >= a || now < b; })()
+      && (!r.cats?.length || r.cats.includes(p.cat || 'Diğer'))) || null;
+  }
+  function salePrice(p, variant) {
+    const list = priceOf(p, variant), r = happyRule(p);
+    return r ? { price: Math.round(list * (100 - +r.pct)) / 100, list, rule: r } : { price: list, list, rule: null };
+  }
+
   /* ödeme: tek yöntemli fişte {payment}, bölünmüşte {payment:'karma', payments:[{method,amount}]} */
   const payOf = (o, m) => Array.isArray(o.payments) && o.payments.length ? o.payments.filter(p => p.method === m).reduce((a, p) => a + (+p.amount || 0), 0) : o.payment === m ? (+o.total || 0) : 0;
   const payLabel = o => Array.isArray(o.payments) && o.payments.length > 1 ? o.payments.map(p => `${p.method === 'kart' ? 'Kart' : 'Nakit'} ${tl(p.amount)}`).join(' + ') : o.payment === 'kart' ? 'Kart' : o.payment === 'nakit' ? 'Nakit' : o.payment === 'online' ? 'Online' + (o.source && o.source !== 'masa' ? ` (${o.source})` : '') : '';
@@ -279,6 +296,6 @@ window.Store = (() => {
     el.title = S.offline && n ? `${n} kayıt bekliyor — internet gelince gönderilecek` : n ? 'Kaydediliyor…' : S.online ? 'Senkron' : 'Bağlanıyor…';
   }
 
-  return { S, on, emit, init, save, remove, queue, moveStock, get waiting() { return pending.size + busy.size; }, range, addDoc, delDoc, recipeOf, priceOf, costOf, payOf, payLabel, products, ingredients,
+  return { S, on, emit, init, save, remove, queue, moveStock, get waiting() { return pending.size + busy.size; }, range, addDoc, delDoc, recipeOf, priceOf, costOf, payOf, payLabel, isOut, happyRule, salePrice, products, ingredients,
     tl, num, pct, esc, uid, dayKey, parseDay, unitLabel, qtyFmt, pad, toast };
 })();

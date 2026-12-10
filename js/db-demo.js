@@ -121,11 +121,17 @@ window.DemoSupabase = () => {
     if (name === 'public_menu' || name === 'qr_order') {
       const s = T('settings').find(r => r.business_id === args.p_business && r.id === 'main')?.data || {};
       const prods = T('products').filter(r => r.business_id === args.p_business && !r.data.qrHidden).map(r => r.data);
+      const ings = T('ingredients').filter(r => r.business_id === args.p_business).map(r => r.data);
+      const out = p => !!p.soldOut || (!!s.autoSoldOut && (p.recipe || []).some(x => { const i = ings.find(y => y.id === x.ing); return i && (+i.stock || 0) <= 0; }));
+      const tm = v => { const [h, m] = String(v || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+      const hpct = cat => { const at = new Date(), d = (at.getDay() + 6) % 7 + 1, n = at.getHours() * 60 + at.getMinutes();
+        const r = (s.happy || []).find(r => r.on !== false && +r.pct > 0 && (!r.days?.length || r.days.includes(d)) && (tm(r.from) <= tm(r.to) ? n >= tm(r.from) && n < tm(r.to) : n >= tm(r.from) || n < tm(r.to)) && (!r.cats?.length || r.cats.includes(cat)));
+        return r ? +r.pct : 0; };
       if (name === 'public_menu') {
         if (!s.qr?.menu) return { data: null, error: null };
         const b = T('businesses').find(x => x.id === args.p_business);
-        return { data: { name: b?.name || '', order: !!s.qr.order, tables: s.tableCount || 0, welcome: s.qr.welcome || '',
-          products: prods.map(p => ({ id: p.id, name: p.name, cat: p.cat || 'Diğer', price: +p.price || 0, desc: p.desc || '', variants: (p.variants || []).map(v => ({ name: v.name, priceDelta: +v.priceDelta || 0 })) }))
+        return { data: { name: b?.name || '', order: !!s.qr.order, tables: s.tableCount || 0, welcome: s.qr.welcome || '', happy: s.happy || [],
+          products: prods.map(p => ({ id: p.id, name: p.name, cat: p.cat || 'Diğer', price: +p.price || 0, desc: p.desc || '', out: out(p), variants: (p.variants || []).map(v => ({ name: v.name, priceDelta: +v.priceDelta || 0 })) }))
             .sort((a, b) => a.cat.localeCompare(b.cat, 'tr') || a.name.localeCompare(b.name, 'tr')) }, error: null };
       }
       if (!s.qr?.order) return { data: null, error: { message: 'QR sipariş kapalı', code: '42501' } };
@@ -133,8 +139,8 @@ window.DemoSupabase = () => {
       const now = Date.now();
       if (T('online_orders').filter(r => r.business_id === args.p_business && r.data.platform === 'qr' && r.data.table === tno && r.ts > now - 120000).length >= 3)
         return { data: null, error: { message: 'Çok sık sipariş gönderildi; lütfen garsona seslenin' } };
-      const items = (args.p_items || []).slice(0, 30).map(it => { const p = prods.find(x => x.id === it.pid); if (!p) return null;
-        const v = (p.variants || []).find(x => x.name === it.variant); return { pid: p.id, name: p.name, variant: v?.name || '', qty: Math.min(20, Math.max(1, it.qty | 0)), price: (+p.price || 0) + (+v?.priceDelta || 0), note: String(it.note || '').slice(0, 80) }; }).filter(Boolean);
+      const items = (args.p_items || []).slice(0, 30).map(it => { const p = prods.find(x => x.id === it.pid); if (!p || out(p)) return null;
+        const v = (p.variants || []).find(x => x.name === it.variant); return { pid: p.id, name: p.name, variant: v?.name || '', qty: Math.min(20, Math.max(1, it.qty | 0)), price: Math.round(((+p.price || 0) + (+v?.priceDelta || 0)) * (100 - hpct(p.cat || 'Diğer'))) / 100, note: String(it.note || '').slice(0, 80) }; }).filter(Boolean);
       if (!items.length) return { data: null, error: { message: 'Ürün bulunamadı' } };
       const id = 'qr_' + Math.random().toString(36).slice(2, 12), code = String(Math.floor(Math.random() * 1e4)).padStart(4, '0');
       const total = items.reduce((a, l) => a + l.price * l.qty, 0);

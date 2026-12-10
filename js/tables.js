@@ -1,6 +1,7 @@
 /* FöyPlus — Masalar: +1 sipariş, duraklat/devam, hesap al, masa taşı */
 (() => {
-  const { S, tl, esc, num, save, moveStock, recipeOf, priceOf, costOf, products, toast } = Store;
+  const { S, tl, esc, num, save, moveStock, recipeOf, priceOf, costOf, products, toast, isOut, salePrice } = Store;
+  let outMode = false;          // ürünlere dokununca tükendi aç/kapa
   const STATE = {
     empty: { label: 'Boş', cls: '' },
     open: { label: 'Sipariş alınıyor', cls: 'is-open' },
@@ -34,10 +35,12 @@
   function addItem(no, p, variant = '', note = '', qty = 1) {
     if (!S.register) { Register.ensureOpen().then(ok => ok && addItem(no, p, variant, note, qty)); return; }   // kasa kapalıysa önce aç
     const t = clone(getTable(no));
-    const k = lineKey(p.id, variant, note);
+    const sp = salePrice(p, variant);
+    const k = lineKey(p.id, variant, note) + (sp.rule ? '|hh' : '');
     let line = t.items.find(l => l.k === k);
     if (!line) {
-      line = { k, pid: p.id, name: p.name, variant, price: priceOf(p, variant), cost: Math.round(costOf(p, variant) * 100) / 100, qty: 0, recipe: recipeOf(p, variant), ...(note ? { note } : {}) };
+      line = { k, pid: p.id, name: p.name, variant, price: sp.price, cost: Math.round(costOf(p, variant) * 100) / 100, qty: 0, recipe: recipeOf(p, variant), ...(note ? { note } : {}),
+        ...(sp.rule ? { hh: sp.rule.name || 'Happy hour', listPrice: sp.list } : {}) };
       t.items.push(line);
     }
     line.qty += qty;
@@ -77,6 +80,8 @@
     if (!totalOf(t0)) return;
     const sel = {}; t0.items.forEach(l => sel[l.k] = l.qty);           // ödenecek adetler (varsayılan: hepsi)
     let split = false, mixed = false;
+    let eq = !!t0.eq?.paid?.length, eqN = t0.eq?.n || 2;                  // kişi sayısına eşit bölme (paylar masada saklanır)
+    const eqLocked = () => !!getTable(no).eq?.paid?.length;
     const r2 = x => Math.round(x * 100) / 100;
     const n = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : 0; };
     const b = App.sheet(`Masa ${no} · Hesap`, '<div id="co"></div>');
@@ -88,12 +93,17 @@
     const chosen = () => lines().map(l => ({ ...l, pay: Math.min(l.qty, split ? sel[l.k] ?? 0 : l.qty) })).filter(l => l.pay > 0);
     const sub = () => r2(chosen().reduce((a, l) => a + l.price * l.pay, 0));
     const reward = () => window.Loyalty?.on() ? Loyalty.calc(loy, chosen()).reward : 0;
-    const net = () => Math.max(0, r2(sub() - n(disc) - reward()));
+    const eqInfo = () => {
+      const t = getTable(no), tot = r2(totalOf(t)), paid = t.eq?.paid || [];
+      const nn = Math.max(paid.length + 1, eqN), paidSum = r2(paid.reduce((a, x) => a + x, 0)), remain = r2(tot - paidSum), left = nn - paid.length;
+      return { tot, nn, paid, paidSum, remain, left, share: Math.max(0, left <= 1 ? remain : r2(remain / left)) };
+    };
+    const net = () => eq ? eqInfo().share : Math.max(0, r2(sub() - n(disc) - reward()));
 
     function draw() {
       const ls = lines(), all = !split || ls.every(l => (sel[l.k] ?? 0) >= l.qty);
       box.innerHTML = `
-        <div class="seg co-mode" role="group" aria-label="Hesap"><button data-mode="all" aria-pressed="${!split}">Tamamı</button><button data-mode="split" aria-pressed="${split}">Ürün seçerek böl</button></div>
+        <div class="seg co-mode" role="group" aria-label="Hesap">${eqLocked() ? '<button aria-pressed="true">Kişi başı böl</button>' : `<button data-mode="all" aria-pressed="${!split && !eq}">Tamamı</button><button data-mode="split" aria-pressed="${split}">Ürün seçerek</button><button data-mode="eq" aria-pressed="${eq}">Kişi başı</button>`}</div>
         ${split ? '<p class="small muted" style="margin:0">Bu ödemeye girecek adetleri seçin. Kalanlar masada açık kalır.</p>' : ''}
         <div class="bill">${ls.map(l => split ? `<div class="bill-l co-l">
             <span>${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}${l.note ? ` <i>· ${esc(l.note)}</i>` : ''} <small class="muted">${l.qty} adet</small></span>
@@ -101,9 +111,13 @@
             <span class="money">${tl(l.price * (sel[l.k] ?? 0))}</span></div>`
           : `<div class="bill-l"><span>${l.qty} × ${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}${l.note ? ` <i>· ${esc(l.note)}</i>` : ''}</span><span class="money">${tl(l.price * l.qty)}</span></div>`).join('')}</div>
         ${split ? `<div class="row co-quick"><button class="btn sm ghost" data-q="none">Hiçbiri</button><button class="btn sm ghost" data-q="all">Hepsi</button></div>` : ''}
-        ${window.Loyalty?.html(loy, chosen()) || ''}
-        <label class="f"><span>İndirim (₺)</span><input id="disc" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" value="${esc(disc)}"></label>
-        <div class="bill-total"><span>${split && !all ? 'Bu ödeme' : 'Ödenecek'}</span><b class="money" id="pay-total">${tl(net())}</b></div>
+        ${eq ? (() => { const e = eqInfo(); return `<div class="co-eq">
+            <div class="co-eq-n"><span>Kişi sayısı</span><div class="qty"><button aria-label="Azalt" data-eqn="-1" ${e.nn <= Math.max(2, e.paid.length + 1) ? 'disabled' : ''}>−</button><span class="num">${e.nn}</span><button aria-label="Artır" data-eqn="1" ${e.nn >= 30 ? 'disabled' : ''}>+</button></div></div>
+            <div class="eq-seats">${Array.from({ length: e.nn }, (_, i) => i < e.paid.length ? `<span class="paid">✓ ${tl(e.paid[i])}</span>` : i === e.paid.length ? '<span class="now">Şimdi</span>' : '<span></span>').join('')}</div>
+            <p class="small muted" style="margin:0">Masa ${tl(e.tot)}${e.paid.length ? ` · ödenen ${tl(e.paidSum)} · kalan ${tl(e.remain)}` : ''} · kişi başı ${tl(e.left ? r2(e.remain / e.left) : 0)}</p></div>`; })()
+          : `${window.Loyalty?.html(loy, chosen()) || ''}
+        <label class="f"><span>İndirim (₺)</span><input id="disc" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" value="${esc(disc)}"></label>`}
+        <div class="bill-total"><span>${eq ? `${eqInfo().paid.length + 1}. kişi` : split && !all ? 'Bu ödeme' : 'Ödenecek'}</span><b class="money" id="pay-total">${tl(net())}</b></div>
         ${split && !all ? `<p class="small muted" style="margin:0">Masada kalacak: <b class="money">${tl(totalOf(getTable(no)) - sub())}</b></p>` : ''}
         ${mixed ? `<div class="co-mix">
             <label class="f"><span>Nakit kısmı (₺)</span><input id="cash-part" type="number" inputmode="decimal" min="0" step="any" value="${esc(cashPart)}" placeholder="ör. 100"></label>
@@ -125,7 +139,8 @@
     };
     box.onclick = async e => {
       const x = e.target.closest('button'); if (!x) return;
-      if (x.dataset.mode) { split = x.dataset.mode === 'split'; if (split) lines().forEach(l => sel[l.k] = 0); return draw(); }
+      if (x.dataset.mode) { split = x.dataset.mode === 'split'; eq = x.dataset.mode === 'eq'; if (split) lines().forEach(l => sel[l.k] = 0); return draw(); }
+      if (x.dataset.eqn) { eqN = Math.max(2, eqInfo().paid.length + 1, Math.min(30, eqInfo().nn + +x.dataset.eqn)); return draw(); }
       if (x.dataset.s) { const l = lines().find(l => l.k === x.dataset.k); if (l) sel[l.k] = Math.max(0, Math.min(l.qty, (sel[l.k] ?? 0) + +x.dataset.s)); return draw(); }
       if (x.dataset.q) { lines().forEach(l => sel[l.k] = x.dataset.q === 'all' ? l.qty : 0); return draw(); }
       if (x.dataset.mix) { mixed = x.dataset.mix === 'on'; return draw(); }
@@ -135,6 +150,7 @@
     box.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'loy-phone') { e.preventDefault(); box.querySelector('[data-loy=find]')?.click(); } };
 
     function pay(method) {
+      if (eq) return payShare(method);
       const items = chosen(); if (!items.length) return toast('Ödenecek ürün seçin');
       const s = sub(), total = net();
       let payments;
@@ -169,6 +185,34 @@
       toast(`Masa ${no} · ${tl(total)} ${label} alındı ✓${loyalty ? ` · ${loyalty.redeemed ? 'ödül kullanıldı, ' : ''}+${loyalty.earned} damga` : ''}`);
       location.hash = '#masalar';
     }
+    /* kişi başı pay: fiş, masadaki ürünlerin pay oranı kadarını içerir (ürün analizi toplamda doğru kalır) */
+    function payShare(method) {
+      const e = eqInfo(), total = e.share;
+      if (total <= 0) return toast('Ödenecek tutar kalmadı');
+      let payments;
+      if (method === 'karma') {
+        const c = r2(n(cashPart)), rest = r2(total - c);
+        if (c <= 0 || rest <= 0) return upd();
+        payments = [{ method: 'nakit', amount: c }, { method: 'kart', amount: rest }];
+      }
+      const t = clone(getTable(no)), f = e.tot ? total / e.tot : 0;
+      const items = t.items.map(({ pid, name, variant, price, cost, qty, note }) => ({ pid, name, variant, price, cost, qty: Math.round(qty * f * 10000) / 10000, ...(note ? { note } : {}) }));
+      const order = {
+        ts: Date.now(), openedAt: t.openedAt || null, table: no, source: 'masa', historical: false, share: `${e.paid.length + 1}/${e.nn}`,
+        items, subtotal: total, discount: 0, total, cost: r2(items.reduce((a, l) => a + (l.cost || 0) * l.qty, 0)), payment: method, ...(payments ? { payments } : {}),
+      };
+      if (!Store.queue('orders', order)) return;
+      today.total += total; today.count++;
+      const label = method === 'karma' ? 'nakit + kart' : method === 'kart' ? 'kartla' : 'nakit';
+      const last = r2(e.remain - total) <= 0.009;
+      if (!last) {
+        save('tables', { ...t, eq: { n: e.nn, paid: [...e.paid, total] }, updatedAt: Date.now() });
+        cashPart = ''; mixed = false; draw();
+        return toast(`${e.paid.length + 1}. kişi · ${tl(total)} ${label} alındı · ${e.nn - e.paid.length - 1} kişi kaldı`);
+      }
+      save('tables', { id: t.id, no, state: 'paid', items: [], paidAt: Date.now(), lastTotal: r2(e.tot + (t.partPaid || 0)), lastPayment: method, updatedAt: Date.now() });
+      App.closeSheet(); toast(`Masa ${no} · ${e.nn} kişiye bölündü, hesap kapandı ✓`); location.hash = '#masalar';
+    }
     draw();
   }
 
@@ -194,7 +238,7 @@
   }
   function setNote(no, k, note, one) {
     const t = clone(getTable(no)), line = t.items.find(l => l.k === k); if (!line) return;
-    const nk = lineKey(line.pid, line.variant, note);
+    const nk = lineKey(line.pid, line.variant, note) + (line.hh ? '|hh' : '');
     if (nk === k) return;
     const into = t.items.find(l => l.k === nk);
     const moved = one && line.qty > 1 ? 1 : line.qty;
@@ -227,7 +271,7 @@
 
   function pickVariant(no, p) {
     const opts = [{ name: '', label: 'Standart' }, ...(p.variants || []).map(v => ({ name: v.name, label: v.name }))];
-    const b = App.sheet(p.name, `<div class="pick vpick">${opts.map((o, i) => `<button class="btn big" data-i="${i}"><span>${esc(o.label)}</span><span class="money muted">${tl(priceOf(p, o.name))}</span></button>`).join('')}</div>`);
+    const b = App.sheet(p.name, `<div class="pick vpick">${opts.map((o, i) => `<button class="btn big" data-i="${i}"><span>${esc(o.label)}</span><span class="money muted">${tl(salePrice(p, o.name).price)}</span></button>`).join('')}</div>`);
     b.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { addItem(no, p, opts[+x.dataset.i].name); App.closeSheet(); });
   }
 
@@ -321,22 +365,25 @@
             <a class="icon-btn" href="#masalar" aria-label="Masalara dön">←</a>
             <div class="grow"><h1>Masa ${no}</h1><p>${STATE[st].label}${has ? ' · ' + since(t.openedAt) : ''}</p></div>
           </div>
-          ${list.length ? `<div class="chips"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-          <div class="pgrid">${shown.map(p => `<button class="pbtn" data-pid="${esc(p.id)}">
+          ${list.length ? `<div class="chips"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+            <button class="out-toggle" aria-pressed="${outMode}" data-act="outmode" title="Ürünlere dokunarak tükendi işaretleyin">${outMode ? '✓ Bitti' : 'Tükendi işaretle'}</button></div>
+          ${outMode ? '<p class="note" style="margin:0 0 10px">Tükenen ürünlere dokunun; tekrar dokunmak geri açar. Tükenen ürün QR menüde de "Tükendi" görünür.</p>' : ''}
+          <div class="pgrid ${outMode ? 'outmode' : ''}">${shown.map(p => { const sp = salePrice(p, ''), out = isOut(p); return `<button class="pbtn ${out ? 'is-out' : ''} ${sp.rule ? 'is-hh' : ''}" data-pid="${esc(p.id)}">
               ${qtyBy[p.id] ? `<span class="pq">${qtyBy[p.id]}</span>` : ''}
-              <b>${esc(p.name)}</b><span class="money">${tl(p.price)}</span>${(p.variants || []).length ? '<small>seçenekli</small>' : ''}
-            </button>`).join('')}</div>`
+              <b>${esc(p.name)}</b><span class="money">${sp.rule ? `<s>${tl(sp.list)}</s> ` : ''}${tl(sp.price)}</span>${out ? '<small class="out-tag">Tükendi</small>' : sp.rule ? `<small class="hh-tag">%${esc(sp.rule.pct)} ${esc(sp.rule.name || 'Happy hour')}</small>` : (p.variants || []).length ? '<small>seçenekli</small>' : ''}
+            </button>`; }).join('')}</div>`
           : '<div class="empty">Menüde ürün yok. <a href="#menu">Menü</a> bölümünden ürün ekleyin.</div>'}
         </div>
         <aside class="ticket" id="ticket">
           <div class="tk-head"><h2>Adisyon</h2>${has ? `<span class="badge ${st === 'paused' ? 'wait' : 'unpaid'}">${st === 'paused' ? 'Duraklatıldı' : 'Hesap alınmadı'}</span>` : st === 'paid' ? '<span class="badge ok">Hesap alındı ✓</span>' : ''}</div>
           ${has ? `<div class="tk-lines">${t.items.map(l => `<div class="tk-l">
-              <div class="tk-n"><b>${esc(l.name)}</b>${l.variant ? `<small>${esc(l.variant)}</small>` : ''}<small class="money">${tl(l.price)}</small>
+              <div class="tk-n"><b>${esc(l.name)}</b>${l.variant ? `<small>${esc(l.variant)}</small>` : ''}<small class="money">${l.hh ? `<s>${tl(l.listPrice)}</s> ` : ''}${tl(l.price)}${l.hh ? ` · ${esc(l.hh)}` : ''}</small>
                 <button class="tk-note ${l.note ? 'has' : ''}" data-note="${esc(l.k)}">${l.note ? '✎ ' + esc(l.note) : '+ not'}</button></div>
               <div class="qty"><button aria-label="Azalt" data-q="-1" data-k="${esc(l.k)}">−</button><span class="num">${l.qty}</span><button aria-label="Artır" data-q="1" data-k="${esc(l.k)}">+</button></div>
               <b class="money tk-sum">${tl(l.price * l.qty)}</b></div>`).join('')}</div>`
           : `<div class="empty small">${st === 'paid' ? `Son hesap ${tl(t.lastTotal)} alındı. Yeni sipariş için ürünlere dokunun.` : 'Ürünlere dokunarak sipariş girin.'}</div>`}
           <div class="tk-total"><span>Toplam</span><b class="money">${tl(totalOf(t))}</b></div>
+          ${has && t.eq?.paid?.length ? `<p class="small tk-part"><b>${t.eq.paid.length}/${t.eq.n} kişi ödedi</b> · kalan <b class="money">${tl(totalOf(t) - t.eq.paid.reduce((x, y) => x + y, 0))}</b></p>` : ''}
           ${has && t.partPaid ? `<p class="small muted tk-part">Bu masadan daha önce <b class="money">${tl(t.partPaid)}</b> alındı; toplam kalan tutardır.</p>` : ''}
           <div class="tk-acts">
             ${st === 'open' && has ? '<button class="btn crema" data-act="pause">Duraklat</button>' : ''}
@@ -362,6 +409,8 @@
     const a = e.target.closest('[data-act],[data-pid],[data-q],[data-cat]'); if (!a) return;
     if (a.dataset.pid) {
       const p = S.prod.get(a.dataset.pid); if (!p) return;
+      if (outMode) { const nxt = !p.soldOut; save('products', { ...p, soldOut: nxt }); toast(`${p.name} ${nxt ? 'tükendi' : 'tekrar satışta'}`); return; }
+      if (isOut(p)) { App.ask(`${p.name} tükendi`, 'Yine de adisyona eklensin mi?', 'Ekle').then(ok => { if (ok) (p.variants || []).length ? pickVariant(no, p) : addItem(no, p); }); return; }
       if (!S.register) { Register.ensureOpen().then(ok => { if (ok) (p.variants || []).length ? pickVariant(no, p) : addItem(no, p); }); return; }
       (p.variants || []).length ? pickVariant(no, p) : addItem(no, p);
       a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop');
@@ -370,6 +419,7 @@
     if (a.dataset.q) return changeQty(no, a.dataset.k, +a.dataset.q);
     if ('cat' in a.dataset) { cat = a.dataset.cat; return App.render(true); }
     switch (a.dataset.act) {
+      case 'outmode': outMode = !outMode; App.render(true); break;
       case 'pause': setState(no, 'paused'); toast(`Masa ${no} duraklatıldı`); break;
       case 'resume': setState(no, 'open'); break;
       case 'pay': checkout(no); break;

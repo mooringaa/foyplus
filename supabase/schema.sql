@@ -352,6 +352,24 @@ grant execute on function public.adjust_stock(uuid, text, numeric, text) to auth
 --   public_menu(işletme): QR menü açıksa ad, kategori, fiyat ve seçenekleri döndürür (reçete/maliyet asla).
 --   qr_order(işletme, masa, ürünler, not): QR sipariş açıksa siparişi online_orders'a "new" olarak yazar.
 --     Fiyatlar sunucuda menüden hesaplanır (müşterinin gönderdiği fiyata güvenilmez); masa başına 2 dakikada en fazla 3 sipariş.
+-- happy hour yüzdesi (settings.happy kuralları, işletme saat dilimine göre); yalnızca fonksiyonların içinden kullanılır
+create or replace function public.happy_pct(s jsonb, p_cat text)
+returns numeric language plpgsql stable set search_path = public as $$
+declare lt timestamp := now() at time zone coalesce(s->>'tz', 'Europe/Istanbul'); dow int; mins int; r jsonb; a int; b int;
+begin
+  dow := extract(isodow from lt); mins := extract(hour from lt) * 60 + extract(minute from lt);
+  for r in select value from jsonb_array_elements(coalesce(s->'happy', '[]'::jsonb)) loop
+    continue when (r->>'on') = 'false' or coalesce((r->>'pct')::numeric, 0) <= 0;
+    continue when jsonb_array_length(coalesce(r->'days', '[]'::jsonb)) > 0 and not (r->'days' @> to_jsonb(dow));
+    continue when jsonb_array_length(coalesce(r->'cats', '[]'::jsonb)) > 0 and not (r->'cats' ? p_cat);
+    a := split_part(coalesce(r->>'from', '0:0'), ':', 1)::int * 60 + coalesce(nullif(split_part(r->>'from', ':', 2), ''), '0')::int;
+    b := split_part(coalesce(r->>'to', '0:0'), ':', 1)::int * 60 + coalesce(nullif(split_part(r->>'to', ':', 2), ''), '0')::int;
+    if (a <= b and mins >= a and mins < b) or (a > b and (mins >= a or mins < b)) then return least(90, (r->>'pct')::numeric); end if;
+  end loop;
+  return 0;
+end $$;
+revoke all on function public.happy_pct(jsonb, text) from public, anon, authenticated;
+
 create or replace function public.public_menu(p_business uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare s jsonb; bname text;
@@ -364,10 +382,15 @@ begin
     'order', coalesce((s->'qr'->>'order')::boolean, false),
     'tables', coalesce((s->>'tableCount')::int, 0),
     'welcome', coalesce(s->'qr'->>'welcome', ''),
+    'happy', coalesce(s->'happy', '[]'::jsonb),
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
           'id', p.id, 'name', p.data->>'name', 'cat', coalesce(nullif(p.data->>'cat', ''), 'Diğer'),
           'price', coalesce((p.data->>'price')::numeric, 0), 'desc', coalesce(p.data->>'desc', ''),
+          'out', coalesce((p.data->>'soldOut')::boolean, false) or (coalesce((s->>'autoSoldOut')::boolean, false) and exists (
+                   select 1 from jsonb_array_elements(coalesce(p.data->'recipe', '[]'::jsonb)) r
+                   join ingredients i on i.business_id = p_business and i.id = r.value->>'ing'
+                   where coalesce((i.data->>'stock')::numeric, 0) <= 0)),
           'variants', coalesce((select jsonb_agg(jsonb_build_object('name', e.value->>'name', 'priceDelta', coalesce((e.value->>'priceDelta')::numeric, 0)))
                                 from jsonb_array_elements(coalesce(p.data->'variants', '[]'::jsonb)) e), '[]'::jsonb))
         order by coalesce(nullif(p.data->>'cat', ''), 'Diğer'), (p.data->>'sort')::numeric nulls last, p.data->>'name')
@@ -389,18 +412,21 @@ begin
 
   for it in select value from jsonb_array_elements(p_items) loop
     select data into p from products where business_id = p_business and id = it->>'pid';
-    if p is null or coalesce((p->>'qrHidden')::boolean, false) then continue; end if;
+    if p is null or coalesce((p->>'qrHidden')::boolean, false) or coalesce((p->>'soldOut')::boolean, false) then continue; end if;
+    if coalesce((s->>'autoSoldOut')::boolean, false) and exists (select 1 from jsonb_array_elements(coalesce(p->'recipe', '[]'::jsonb)) r
+         join ingredients i on i.business_id = p_business and i.id = r.value->>'ing' where coalesce((i.data->>'stock')::numeric, 0) <= 0) then continue; end if;
     q := least(20, greatest(1, coalesce((it->>'qty')::int, 1)));
     price := coalesce((p->>'price')::numeric, 0); v := null;
     if coalesce(it->>'variant', '') <> '' then
       select e.value into v from jsonb_array_elements(coalesce(p->'variants', '[]'::jsonb)) e where e.value->>'name' = it->>'variant' limit 1;
       if v is not null then price := price + coalesce((v->>'priceDelta')::numeric, 0); end if;
     end if;
+    price := round(price * (100 - public.happy_pct(s, coalesce(nullif(p->>'cat', ''), 'Diğer'))) / 100, 2);
     items := items || jsonb_build_array(jsonb_build_object('pid', it->>'pid', 'name', p->>'name', 'variant', coalesce(v->>'name', ''),
       'qty', q, 'price', price, 'note', left(coalesce(it->>'note', ''), 80)));
     total := total + price * q;
   end loop;
-  if jsonb_array_length(items) = 0 then raise exception 'Ürün bulunamadı' using errcode = '22023'; end if;
+  if jsonb_array_length(items) = 0 then raise exception 'Ürünler tükendi ya da bulunamadı' using errcode = '22023'; end if;
 
   oid := 'qr_' || substr(md5(random()::text || clock_timestamp()::text), 1, 14);
   code := lpad(floor(random() * 10000)::int::text, 4, '0');
@@ -415,3 +441,182 @@ revoke all on function public.public_menu(uuid) from public;
 revoke all on function public.qr_order(uuid, int, jsonb, text) from public;
 grant execute on function public.public_menu(uuid) to anon, authenticated;
 grant execute on function public.qr_order(uuid, int, jsonb, text) to anon, authenticated;
+
+-- ============================================================
+-- Otomatik gün sonu raporu (Telegram)
+-- Kasa kapanınca (registers/r_<ms> yazılınca) rapor veritabanında hazırlanır ve pg_net ile Telegram'a gönderilir.
+-- Çalışan kapatsa da rapor sahibe gider; bot anahtarı yalnızca sunucuda durur, kimse okuyamaz (yalnızca sahibi değiştirir).
+create extension if not exists pg_net with schema extensions;
+
+create table if not exists public.report_channels (
+  business_id uuid primary key references public.businesses(id) on delete cascade,
+  token text not null, chat_id text not null, chat_title text,
+  enabled boolean not null default true, updated_at timestamptz not null default now()
+);
+alter table public.report_channels enable row level security;
+revoke all on public.report_channels from anon, authenticated;
+
+create table if not exists public.report_log (
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  register_id text not null, sent_at timestamptz not null default now(), request_id bigint,
+  primary key (business_id, register_id)
+);
+alter table public.report_log enable row level security;
+revoke all on public.report_log from anon, authenticated;
+
+create or replace function public.fmt_tl(x numeric) returns text language sql immutable as $$
+  select (case when coalesce(x, 0) < 0 then '−' else '' end) || '₺' ||
+    regexp_replace(replace(replace(replace(to_char(abs(round(coalesce(x, 0), 2)), 'FM999,999,990.00'), ',', '#'), '.', ','), '#', '.'), ',00$', '')
+$$;
+
+create or replace function public.day_report_text(p_business uuid, r jsonb)
+returns text language plpgsql stable security definer set search_path = public as $$
+declare
+  tz text; o_from bigint := (r->>'openedAt')::bigint; o_to bigint := (r->>'closedAt')::bigint;
+  biz text; rev numeric; cnt int; cash numeric; card numeric; onl numeric; disc numeric; mv_in numeric; mv_out numeric;
+  opening numeric := coalesce((r->>'openingCash')::numeric, 0); counted numeric := coalesce((r->>'countedCash')::numeric, 0);
+  expected numeric; diff numeric; tops text; low text; opent text; t_open timestamp; t_close timestamp;
+  months text[] := array['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+  days text[] := array['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
+begin
+  select name into biz from businesses where id = p_business;
+  select coalesce(data->>'tz', 'Europe/Istanbul') into tz from settings where business_id = p_business and id = 'main';
+  tz := coalesce(tz, 'Europe/Istanbul');
+  t_open := to_timestamp(o_from / 1000.0) at time zone tz; t_close := to_timestamp(o_to / 1000.0) at time zone tz;
+
+  with o as (select data d from orders where business_id = p_business and ts >= o_from and ts <= o_to and coalesce((data->>'historical')::boolean, false) = false),
+  p as (select coalesce((d->>'total')::numeric, 0) tot, coalesce((d->>'discount')::numeric, 0) dis,
+          case when jsonb_typeof(d->'payments') = 'array' and jsonb_array_length(d->'payments') > 0
+               then (select coalesce(sum((x->>'amount')::numeric), 0) from jsonb_array_elements(d->'payments') x where x->>'method' = 'nakit')
+               when d->>'payment' = 'nakit' then coalesce((d->>'total')::numeric, 0) else 0 end c,
+          case when jsonb_typeof(d->'payments') = 'array' and jsonb_array_length(d->'payments') > 0
+               then (select coalesce(sum((x->>'amount')::numeric), 0) from jsonb_array_elements(d->'payments') x where x->>'method' = 'kart')
+               when d->>'payment' = 'kart' then coalesce((d->>'total')::numeric, 0) else 0 end k,
+          case when d->>'payment' = 'online' then coalesce((d->>'total')::numeric, 0) else 0 end w
+        from o)
+  select coalesce(sum(tot), 0), count(*), coalesce(sum(c), 0), coalesce(sum(k), 0), coalesce(sum(w), 0), coalesce(sum(dis), 0)
+    into rev, cnt, cash, card, onl, disc from p;
+
+  select string_agg(q::text || '× ' || nm, ', ' order by q desc) into tops from (
+    select i->>'name' nm, round(sum(coalesce((i->>'qty')::numeric, 0)))::int q
+      from orders o, jsonb_array_elements(coalesce(o.data->'items', '[]'::jsonb)) i
+     where o.business_id = p_business and o.ts >= o_from and o.ts <= o_to and coalesce((o.data->>'historical')::boolean, false) = false
+     group by 1 having round(sum(coalesce((i->>'qty')::numeric, 0))) > 0 order by 2 desc limit 6) z;
+
+  select coalesce(sum((m->>'amount')::numeric) filter (where m->>'type' = 'in'), 0), coalesce(sum((m->>'amount')::numeric) filter (where m->>'type' = 'out'), 0)
+    into mv_in, mv_out from jsonb_array_elements(coalesce(r->'movements', '[]'::jsonb)) m where m->>'deletedAt' is null;
+  expected := opening + cash + mv_in - mv_out; diff := counted - expected;
+  select string_agg((x->>'name') || ' (' || coalesce(x->>'left', '') || ')', ', ') into low from jsonb_array_elements(coalesce(r->'lowStock', '[]'::jsonb)) x;
+  select string_agg('Masa ' || (x->>'no') || ' ' || fmt_tl((x->>'total')::numeric), ', ') into opent from jsonb_array_elements(coalesce(r->'openTables', '[]'::jsonb)) x;
+
+  return coalesce(biz, 'FöyPlus') || ' · Gün sonu raporu' || E'\n'
+    || extract(day from t_open)::int || ' ' || months[extract(month from t_open)::int] || ' ' || days[extract(isodow from t_open)::int]
+    || ' · ' || to_char(t_open, 'HH24:MI') || '–' || to_char(t_close, 'HH24:MI')
+    || coalesce(' (kapatan: ' || nullif(split_part(r->>'closedBy', '@', 1), '') || ')', '') || E'\n\n'
+    || 'Ciro: ' || fmt_tl(rev) || ' · ' || cnt || ' fiş' || case when cnt > 0 then ' · ort. ' || fmt_tl(rev / cnt) else '' end || E'\n'
+    || 'Nakit ' || fmt_tl(cash) || ' · Kart ' || fmt_tl(card) || case when onl > 0 then ' · Online ' || fmt_tl(onl) else '' end
+    || case when disc > 0 then E'\nİndirim: ' || fmt_tl(disc) else '' end || E'\n\n'
+    || 'Kasa: beklenen ' || fmt_tl(expected) || ' · sayılan ' || fmt_tl(counted) || ' · fark '
+    || case when abs(diff) < 0.01 then 'yok ✓' else (case when diff > 0 then '+' else '' end) || fmt_tl(diff) end || E'\n'
+    || 'Kasadan alınan ' || fmt_tl((r->>'takenOut')::numeric) || ' · yarına ' || fmt_tl((r->>'leftInDrawer')::numeric)
+    || case when mv_in + mv_out > 0 then E'\nPara girişi +' || fmt_tl(mv_in) || ' · çıkışı −' || fmt_tl(mv_out) else '' end
+    || coalesce(E'\n\nEn çok satanlar: ' || tops, '')
+    || coalesce(E'\nAzalan stok: ' || low, '')
+    || coalesce(E'\nAçık kalan masa: ' || opent, '')
+    || coalesce(E'\nNot: ' || nullif(r->>'closeNote', ''), '');
+end $$;
+
+create or replace function public.send_report(p_business uuid, p_text text)
+returns bigint language plpgsql security definer set search_path = public, extensions as $$
+declare c record; rid bigint;
+begin
+  select * into c from report_channels where business_id = p_business and enabled;
+  if not found then return null; end if;
+  select net.http_post(
+    url := 'https://api.telegram.org/bot' || c.token || '/sendMessage',
+    body := jsonb_build_object('chat_id', c.chat_id, 'text', left(p_text, 4000), 'disable_web_page_preview', true)) into rid;
+  return rid;
+end $$;
+
+create or replace function public.registers_report() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.id like 'r\_%' and new.data ? 'closedAt' and exists (select 1 from report_channels where business_id = new.business_id and enabled) then
+    insert into report_log (business_id, register_id) values (new.business_id, new.id) on conflict do nothing;
+    if found then
+      update report_log set request_id = public.send_report(new.business_id, public.day_report_text(new.business_id, new.data))
+       where business_id = new.business_id and register_id = new.id;
+    end if;
+  end if;
+  return new;
+exception when others then
+  raise warning 'gün sonu raporu gönderilemedi: %', sqlerrm;   -- kasa kapanışı asla engellenmez
+  return new;
+end $$;
+drop trigger if exists day_report on public.registers;
+create trigger day_report after insert or update on public.registers for each row execute function public.registers_report();
+
+-- sahibin ayar ekranından çağırdığı fonksiyonlar
+create or replace function public.set_report_channel(p_business uuid, p_token text, p_chat text, p_title text default null, p_enabled boolean default true)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_owner(p_business) then raise exception 'Yalnızca işletme sahibi' using errcode = '42501'; end if;
+  if coalesce(p_token, '') <> '' and p_token !~ '^[0-9]{5,}:[A-Za-z0-9_-]{30,}$' then raise exception 'Bot anahtarı biçimi hatalı' using errcode = '22023'; end if;
+  if coalesce(p_chat, '') !~ '^-?[0-9]{3,}$' then raise exception 'Sohbet kimliği hatalı' using errcode = '22023'; end if;
+  if coalesce(p_token, '') = '' and not exists (select 1 from report_channels where business_id = p_business) then raise exception 'Bot anahtarı gerekli' using errcode = '22023'; end if;
+  insert into report_channels (business_id, token, chat_id, chat_title, enabled, updated_at)
+  values (p_business, coalesce(nullif(p_token, ''), ''), p_chat, p_title, p_enabled, now())
+  on conflict (business_id) do update set token = coalesce(nullif(excluded.token, ''), report_channels.token), chat_id = excluded.chat_id,
+    chat_title = coalesce(excluded.chat_title, report_channels.chat_title), enabled = excluded.enabled, updated_at = now();
+end $$;
+
+create or replace function public.report_channel_status(p_business uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare c record;
+begin
+  if not public.is_owner(p_business) then raise exception 'Yalnızca işletme sahibi' using errcode = '42501'; end if;
+  select * into c from report_channels where business_id = p_business;
+  if not found then return jsonb_build_object('configured', false); end if;
+  return jsonb_build_object('configured', true, 'enabled', c.enabled, 'chat_id', c.chat_id, 'chat_title', c.chat_title,
+    'last', (select max(sent_at) from report_log where business_id = p_business));
+end $$;
+
+create or replace function public.delete_report_channel(p_business uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_owner(p_business) then raise exception 'Yalnızca işletme sahibi' using errcode = '42501'; end if;
+  delete from report_channels where business_id = p_business;
+end $$;
+
+create or replace function public.report_test(p_business uuid)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare r record; txt text := 'FöyPlus ✓ Gün sonu raporları bu sohbete gelecek.';
+begin
+  if not public.is_owner(p_business) then raise exception 'Yalnızca işletme sahibi' using errcode = '42501'; end if;
+  select data into r from registers where business_id = p_business and id like 'r\_%' order by ts desc limit 1;
+  if found then txt := txt || E'\n\nSon kapanışın raporu:\n\n' || public.day_report_text(p_business, r.data); end if;
+  return public.send_report(p_business, txt);
+end $$;
+
+create or replace function public.report_test_result(p_business uuid, p_id bigint)
+returns jsonb language plpgsql stable security definer set search_path = public, net as $$
+declare x record;
+begin
+  if not public.is_owner(p_business) then raise exception 'Yalnızca işletme sahibi' using errcode = '42501'; end if;
+  select status_code, left(content, 300) content, error_msg into x from net._http_response where id = p_id;
+  if not found then return jsonb_build_object('pending', true); end if;
+  return jsonb_build_object('status', x.status_code, 'content', x.content, 'error', x.error_msg);
+end $$;
+
+revoke all on function public.fmt_tl(numeric) from public, anon;
+revoke all on function public.day_report_text(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.send_report(uuid, text) from public, anon, authenticated;
+revoke all on function public.set_report_channel(uuid, text, text, text, boolean) from public, anon;
+revoke all on function public.report_channel_status(uuid) from public, anon;
+revoke all on function public.delete_report_channel(uuid) from public, anon;
+revoke all on function public.report_test(uuid) from public, anon;
+revoke all on function public.report_test_result(uuid, bigint) from public, anon;
+grant execute on function public.set_report_channel(uuid, text, text, text, boolean) to authenticated;
+grant execute on function public.report_channel_status(uuid) to authenticated;
+grant execute on function public.delete_report_channel(uuid) to authenticated;
+grant execute on function public.report_test(uuid) to authenticated;
+grant execute on function public.report_test_result(uuid, bigint) to authenticated;
