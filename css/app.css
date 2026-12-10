@@ -652,3 +652,11 @@ td.nowrap{white-space:nowrap}
 .marg-note{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .bulk-t td:first-child{width:28px}
 @media print{.pq-stars{color:#f5a623;font-size:16pt;letter-spacing:2px}.pq-review .pq-table{font-size:15pt}}
+/* sakin saatler */
+.quiet-best{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;background:var(--crema-soft);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.quiet-best .grow{display:grid;gap:3px;min-width:220px}.quiet-best small{color:var(--muted)}.quiet-best b{font-size:18px}
+.quiet-pct{width:90px}
+.heat{display:grid;grid-template-columns:38px repeat(var(--cols),minmax(18px,1fr));gap:3px;overflow-x:auto;font-size:11px;color:var(--muted)}
+.heat .hh{text-align:center}.heat .hd{align-self:center}
+.heat i{display:block;height:22px;border-radius:4px;background:color-mix(in srgb,var(--c1) calc(var(--a) * 100%),var(--panel))}
+.heat i.q{outline:2px solid #1f7a55;outline-offset:-1px}

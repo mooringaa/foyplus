@@ -158,6 +158,8 @@
         </div>
       </div>
 
+      <section class="panel" id="quiet-panel"></section>
+
       <details class="panel fisler">
         <summary><h2>Fişler (${cur.n})</h2></summary>
         ${data.orders.length ? `<table class="stack"><thead><tr><th>Zaman</th><th>Masa</th><th>Ürünler</th><th>Ödeme</th><th class="r">Tutar</th><th></th></tr></thead><tbody>
@@ -170,6 +172,7 @@
       </details>`;
     bind(el);
     if (cur.n) drawChart(buckets(data.orders));
+    const qp = el.querySelector('#quiet-panel'); if (qp && window.Quiet) Quiet.render(qp);
   }
   const peak = b => { const m = b.reduce((a, x) => x.rev > a.rev ? x : a, b[0]); return m.l; };
 

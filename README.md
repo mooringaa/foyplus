@@ -10,6 +10,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | **Menü** | Ürünler, satış fiyatları, reçeteler (ör. Latte = 200 ml süt + 18 g kahve + 1 bardak) ve varyantlar (ör. laktozsuz süt). |
 | **Stok** | Malzemeler, paketli alım girişi (ör. 12 kutu süt), ortalama maliyet, sayım düzeltmesi, azalan stok uyarısı. |
 | **QR menü** | Masadaki QR'ı okutan müşteri menüyü görür, isterse sipariş verir (not ekleyerek). Sipariş Paket ekranına ve masa kartına düşer, onaylanınca masanın adisyonuna eklenir. Ayarlar → QR menü: aç/kapat, QR kodlarını yazdır. |
+| **Sakin saatler** | Analiz'de son 4 haftanın gün × saat ısı haritası; tekrar eden en sakin aralığı bulur ve tek dokunuşla happy hour kurar. |
 | **Fiyatlandırma** | Hedef marj; marjı düşen ürün uyarısı (alım sonrası da); toplu fiyat güncelleme: % zam, ₺ ekle ya da hedef marja çek, yukarı yuvarlama, önizleme. |
 | **Google yorumları** | QR menüde ve sipariş sonrasında "Bizi değerlendirin", yazdırılabilir yorum QR kartı, sadakat müşterilerine WhatsApp'tan yorum ricası. |
 | **Satış kuralları** | Happy hour (gün/saat/kategori/% indirim, masada ve QR menüde otomatik), tükendi işareti (Masalar → "Tükendi işaretle", Menü; isteğe bağlı stoktan otomatik). |
@@ -62,6 +63,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | `supabase/functions/read-receipt` | Fiş okuma sunucu fonksiyonu |
 | `js/loyalty.js` | Sadakat programı (damga kartı) |
 | `js/rules.js` | Happy hour ve otomatik tükendi ayarları |
+| `js/quiet.js` | Sakin saatler ve happy hour önerisi |
 | `js/pricing.js` | Hedef marj, marj uyarısı, toplu fiyat güncelleme |
 | `js/review.js` | Google yorum isteme |
 | `js/wareport.js` | Gün sonu raporu PDF'i ve WhatsApp gönderimi |
