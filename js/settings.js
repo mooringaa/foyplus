@@ -5,7 +5,7 @@
 (() => {
   const { S, esc, tl, toast, pad } = Store;
   const TYPES = ['Kafe', 'Kahve dükkânı', 'Pastane', 'Restoran', 'Bar / pub', 'Çay bahçesi', 'Diğer'];
-  const COLS = ['ingredients', 'products', 'tables', 'settings', 'orders', 'purchases', 'expenses'];
+  const COLS = ['ingredients', 'products', 'tables', 'settings', 'orders', 'purchases', 'expenses', 'customers', 'online_orders'];
   const sb = () => Auth.client;
   const isOwner = () => Auth.role === 'owner';
   const err = e => e?.message || 'İşlem tamamlanamadı';
@@ -16,7 +16,7 @@
     el.innerHTML = `
       <div class="view-head"><div class="grow"><h1>Ayarlar</h1><p>${esc(u.email || '')} · ${esc(b.name || '')} · ${isOwner() ? 'Sahip' : 'Çalışan'}</p></div></div>
       <nav class="chips set-nav" aria-label="Ayar bölümleri">
-        <a href="#s-gorunum">Görünüm</a><a href="#s-uygulama">Uygulama</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a>${isOwner() ? '<a href="#s-calisan">Çalışanlar</a>' : ''}<a href="#s-hesap">Hesap</a>${isOwner() ? '<a href="#s-veri">Verilerim</a>' : ''}${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
+        <a href="#s-gorunum">Görünüm</a><a href="#s-uygulama">Uygulama</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a><a href="#s-sadakat">Sadakat</a><a href="#s-online">Online sipariş</a>${isOwner() ? '<a href="#s-calisan">Çalışanlar</a>' : ''}<a href="#s-hesap">Hesap</a>${isOwner() ? '<a href="#s-veri">Verilerim</a>' : ''}${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
       </nav>
 
       <section class="set" id="s-gorunum">
@@ -60,6 +60,9 @@
         <div class="set-list">${(areas.length ? areas : [{ name: 'Masalar', count: S.settings.tableCount || 0 }]).map(a => `<div><span>${esc(a.name)}</span><b>${a.count} masa</b></div>`).join('')}</div>
         <div class="set-actions"><button class="btn" data-act="areas">Masaları düzenle</button></div>
       </section>
+
+      ${window.Loyalty?.settingsHtml() || ''}
+      ${window.Online?.settingsHtml() || ''}
 
       ${isOwner() ? `
       <section class="set" id="s-calisan">
@@ -166,6 +169,9 @@
     });
     el.querySelectorAll('.set-nav a').forEach(a => a.onclick = e => { e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
+    window.Loyalty?.bindSettings(el);
+    window.Online?.bindSettings(el);
+
     el.querySelector('#f-biz').onsubmit = async e => {
       e.preventDefault(); if (!isOwner()) return;
       const q = s => el.querySelector(s);
@@ -212,6 +218,7 @@
       const a = e.target.closest('[data-act]'); if (!a) return;
       ({ 'theme-auto': async () => { await Theme.set(null); App.render(true); toast('Cihaz ayarı izleniyor'); },
         areas: () => Tables.editAreas(),
+        'loy-list': () => Loyalty.listSheet(),
         invite: () => newInvite(),
         logout: () => Auth.logout(),
         'export-json': () => exportJson(a),
@@ -249,12 +256,12 @@
       const orders = (await S.db.collection('orders').get()).docs.map(d => d.data()).sort((a, b) => a.ts - b.ts);
       const cell = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
       const num = n => (Math.round((+n || 0) * 100) / 100).toString().replace('.', ',');
-      const rows = [['Tarih', 'Saat', 'Masa', 'Ürünler', 'Ara toplam', 'İndirim', 'Toplam', 'Maliyet', 'Ödeme', 'Kaynak']];
+      const rows = [['Tarih', 'Saat', 'Masa', 'Ürünler', 'Ara toplam', 'İndirim', 'Toplam', 'Maliyet', 'Ödeme', 'Kaynak', 'Sadakat']];
       for (const o of orders) {
         const d = new Date(o.ts);
         rows.push([`${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`, o.table ? 'Masa ' + o.table : '',
           (o.items || []).map(l => `${l.qty}x ${l.name}${l.variant ? ' (' + l.variant + ')' : ''}`).join(', '),
-          num(o.subtotal ?? o.total), num(o.discount), num(o.total), num(o.cost), Store.payLabel(o), o.historical ? 'Eski fiş' : 'Masa']);
+          num(o.subtotal ?? o.total), num(o.discount), num(o.total), num(o.cost), Store.payLabel(o), o.historical ? 'Eski fiş' : o.online ? 'Online: ' + (o.source || '') : 'Masa', o.loyalty ? (o.loyalty.redeemed ? 'Ödül kullandı' : '+' + o.loyalty.earned + ' damga') : '']);
       }
       download(`foyplus-fisler-${slug(Auth.business?.name)}-${stamp()}.csv`, '﻿' + rows.map(r => r.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
       toast(`${orders.length} fiş indirildi`);

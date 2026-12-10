@@ -58,7 +58,7 @@ grant select on public.members to authenticated;
 do $$
 declare t text;
 begin
-  foreach t in array array['ingredients','products','tables','settings','orders','purchases','expenses'] loop
+  foreach t in array array['ingredients','products','tables','settings','orders','purchases','expenses','customers','online_orders'] loop
     execute format($f$
       create table if not exists public.%1$I (
         business_id uuid not null references public.businesses(id) on delete cascade,
@@ -97,7 +97,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['ingredients','products','tables','settings','orders','purchases','expenses'] loop
+  foreach t in array array['ingredients','products','tables','settings','orders','purchases','expenses','customers','online_orders'] loop
     execute format('drop trigger if exists touch on public.%I', t);
     execute format('create trigger touch before insert or update on public.%I for each row execute function public.touch_row()', t);
   end loop;

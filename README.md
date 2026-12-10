@@ -9,6 +9,8 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | **Masalar** | Masaya dokun, ürünlere +1 bas. Sipariş bitince *Duraklat*, yeni ürün girince masa kendiliğinden devam eder. *Hesap al* ile tamamı ya da **ürün seçerek bölünmüş** hesap alınır; ödeme nakit, kart ya da **nakit + kart** olabilir. Kalan ürünler masada açık kalır. |
 | **Menü** | Ürünler, satış fiyatları, reçeteler (ör. Latte = 200 ml süt + 18 g kahve + 1 bardak) ve varyantlar (ör. laktozsuz süt). |
 | **Stok** | Malzemeler, paketli alım girişi (ör. 12 kutu süt), ortalama maliyet, sayım düzeltmesi, azalan stok uyarısı. |
+| **Paket** | Yemeksepeti, Getir ve Trendyol Yemek siparişleri sesli uyarıyla düşer; kabul edince menü ürünüyle eşleşir, stoktan düşer ve ciroya girer. Durum: yeni → hazırlanıyor → hazır → teslim. |
+| **Sadakat** | Damga kartı: müşteri telefonuyla tanınır, seçili kategorilerdeki her ürün 1 damga; hedefe ulaşınca bir ürün bedava. Ayarlar → Sadakat programı. |
 | **Analiz** | Günlük / haftalık / aylık / yıllık ciro, brüt kâr, ürün bazında kârlılık, ödeme dağılımı, saatlik yoğunluk, giderler. |
 | **Fişler** | Eski fişlerin fotoğrafını çek, Claude okusun, kontrol edip geçmiş sipariş olarak kaydet. |
 
@@ -53,3 +55,6 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | `supabase/schema.sql` | Tablolar, güvenlik kuralları, realtime |
 | `supabase/seed.sql` | Claude sürümünden taşınan menü, malzemeler, açık masa |
 | `supabase/functions/read-receipt` | Fiş okuma sunucu fonksiyonu |
+| `js/loyalty.js` | Sadakat programı (damga kartı) |
+| `js/online.js` | Online siparişler (Paket ekranı) |
+| `supabase/functions/delivery-*` | Platform siparişlerini alan fonksiyonlar (bkz. supabase/README.md §5) |

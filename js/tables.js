@@ -81,11 +81,13 @@
     const b = App.sheet(`Masa ${no} · Hesap`, '<div id="co"></div>');
     const box = b.querySelector('#co');
     let disc = '', cashPart = '';
+    const loy = { cust: null, redeem: false };                          // sadakat kartı
 
     const lines = () => getTable(no).items || [];
     const chosen = () => lines().map(l => ({ ...l, pay: Math.min(l.qty, split ? sel[l.k] ?? 0 : l.qty) })).filter(l => l.pay > 0);
     const sub = () => r2(chosen().reduce((a, l) => a + l.price * l.pay, 0));
-    const net = () => Math.max(0, r2(sub() - n(disc)));
+    const reward = () => window.Loyalty?.on() ? Loyalty.calc(loy, chosen()).reward : 0;
+    const net = () => Math.max(0, r2(sub() - n(disc) - reward()));
 
     function draw() {
       const ls = lines(), all = !split || ls.every(l => (sel[l.k] ?? 0) >= l.qty);
@@ -98,6 +100,7 @@
             <span class="money">${tl(l.price * (sel[l.k] ?? 0))}</span></div>`
           : `<div class="bill-l"><span>${l.qty} × ${esc(l.name)}${l.variant ? ` <i>${esc(l.variant)}</i>` : ''}</span><span class="money">${tl(l.price * l.qty)}</span></div>`).join('')}</div>
         ${split ? `<div class="row co-quick"><button class="btn sm ghost" data-q="none">Hiçbiri</button><button class="btn sm ghost" data-q="all">Hepsi</button></div>` : ''}
+        ${window.Loyalty?.html(loy, chosen()) || ''}
         <label class="f"><span>İndirim (₺)</span><input id="disc" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" value="${esc(disc)}"></label>
         <div class="bill-total"><span>${split && !all ? 'Bu ödeme' : 'Ödenecek'}</span><b class="money" id="pay-total">${tl(net())}</b></div>
         ${split && !all ? `<p class="small muted" style="margin:0">Masada kalacak: <b class="money">${tl(totalOf(getTable(no)) - sub())}</b></p>` : ''}
@@ -125,8 +128,10 @@
       if (x.dataset.s) { const l = lines().find(l => l.k === x.dataset.k); if (l) sel[l.k] = Math.max(0, Math.min(l.qty, (sel[l.k] ?? 0) + +x.dataset.s)); return draw(); }
       if (x.dataset.q) { lines().forEach(l => sel[l.k] = x.dataset.q === 'all' ? l.qty : 0); return draw(); }
       if (x.dataset.mix) { mixed = x.dataset.mix === 'on'; return draw(); }
+      if (x.dataset.loy) return Loyalty.click(x, loy, box, draw);
       if (x.dataset.pay) pay(x.dataset.pay);
     };
+    box.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'loy-phone') { e.preventDefault(); box.querySelector('[data-loy=find]')?.click(); } };
 
     function pay(method) {
       const items = chosen(); if (!items.length) return toast('Ödenecek ürün seçin');
@@ -137,12 +142,15 @@
         if (c <= 0 || rest <= 0) return upd();
         payments = [{ method: 'nakit', amount: c }, { method: 'kart', amount: rest }];
       }
+      const k = window.Loyalty?.on() && loy.cust ? Loyalty.calc(loy, items) : null;
+      const loyalty = k ? Loyalty.commit(loy, k, total) : null;
       const t = clone(getTable(no));
       const order = {
         ts: Date.now(), openedAt: t.openedAt || null, table: no, source: 'masa', historical: false,
         items: items.map(({ pid, name, variant, price, cost, pay }) => ({ pid, name, variant, price, cost, qty: pay })),
         subtotal: s, discount: r2(s - total), total, cost: r2(items.reduce((a, l) => a + (l.cost || 0) * l.pay, 0)), payment: method,
         ...(payments ? { payments } : {}),
+        ...(loyalty ? { loyalty } : {}),
       };
       if (!Store.queue('orders', order)) return;                           // internet yoksa kuyrukta bekler, sonra yazılır
       const paid = new Map(items.map(l => [l.k, l.pay]));
@@ -157,7 +165,7 @@
       save('tables', { id: t.id, no, state: 'paid', items: [], paidAt: Date.now(), lastTotal: r2(total + (t.partPaid || 0)), lastPayment: method, updatedAt: Date.now() });
       today.total += total; today.count++;
       App.closeSheet();
-      toast(`Masa ${no} · ${tl(total)} ${label} alındı ✓`);
+      toast(`Masa ${no} · ${tl(total)} ${label} alındı ✓${loyalty ? ` · ${loyalty.redeemed ? 'ödül kullanıldı, ' : ''}+${loyalty.earned} damga` : ''}`);
       location.hash = '#masalar';
     }
     draw();

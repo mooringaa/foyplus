@@ -567,3 +567,38 @@ body:has(.sheet-wrap:not([hidden])) .toast.show{transform:translate(-50%,0)}
 .co-mix{display:grid;gap:10px;background:var(--panel);border-radius:12px;padding:12px 14px}
 .co-mixbtn{justify-self:center}
 .tk-part{margin:4px 0 0}
+/* sadakat kartı (hesap ekranı) */
+.loy{display:grid;gap:8px;border:1px dashed var(--line);border-radius:12px;padding:10px 12px}
+.loy.on{border-style:solid;border-color:var(--crema);background:var(--crema-soft)}
+.loy-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.loy-find{gap:8px;flex-wrap:nowrap}.loy-find input{flex:1;min-width:0}
+.loy-new{display:grid;gap:8px}
+.loy-dots{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.loy-dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--crema);display:block}
+.loy-dots i.on{background:var(--crema)}
+.loy-dots span{margin-inline-start:6px;font-weight:600}
+.loy-gift{justify-self:start;text-align:start;white-space:normal}
+.loy-cats{gap:6px}
+.chip-chk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px}
+.chip-chk:has(input:checked){background:var(--crema);border-color:var(--crema);color:#2b1b14}
+.chip-chk input{margin:0}
+/* online siparişler */
+:root{--c3:light-dark(#7a5bb5,#a68be0)}
+.c3{background:var(--c3)}
+.nav a{position:relative}
+.nbadge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--coral);color:#fff;font:600 11px/18px inherit;font-style:normal;text-align:center}
+.ol-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));margin-top:14px}
+.ol-card{background:var(--panel);border-radius:14px;padding:12px 14px;display:grid;gap:8px;border:2px solid transparent}
+.ol-card.st-new{border-color:var(--coral);animation:olpulse 1.6s ease-in-out 3}
+@keyframes olpulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--coral) 25%,transparent)}}
+.ol-card header,.ol-card footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ol-items{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.ol-items li{display:flex;gap:6px}.ol-items li .money{margin-inline-start:auto}
+.ol-meta{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--muted)}
+.ol-note{color:var(--ink);font-weight:500}
+.pchip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;color:#fff;background:#777}
+.p-ys{background:#e2001a}.p-getir{background:#5d3ebc}.p-ty{background:#f27a1a}.p-test{background:#6b6b6b}
+.ol-map{display:grid;gap:8px}
+.ol-mrow{display:grid;grid-template-columns:1fr minmax(160px,220px) auto;gap:10px;align-items:center}
+@media (max-width:600px){.ol-mrow{grid-template-columns:1fr auto}.ol-mrow select{grid-column:1/-1;grid-row:2}}
+code.sel{user-select:all;word-break:break-all;font-size:12.5px}

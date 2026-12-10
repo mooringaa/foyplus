@@ -42,8 +42,8 @@
 
   /* ---------- hesaplar ---------- */
   function summarize(orders) {
-    const r = { rev: 0, cost: 0, n: orders.length, disc: 0, cash: 0, card: 0 };
-    for (const o of orders) { r.rev += o.total || 0; r.cost += o.cost || 0; r.disc += o.discount || 0; const k = Store.payOf(o, 'kart'); r.card += k; r.cash += (o.total || 0) - k; }
+    const r = { rev: 0, cost: 0, n: orders.length, disc: 0, cash: 0, card: 0, online: 0 };
+    for (const o of orders) { r.rev += o.total || 0; r.cost += o.cost || 0; r.disc += o.discount || 0; const k = Store.payOf(o, 'kart'), w = Store.payOf(o, 'online'); r.card += k; r.online += w; r.cash += (o.total || 0) - k - w; }
     r.gross = r.rev - r.cost; return r;
   }
   function byProduct(orders) {
@@ -141,9 +141,10 @@
         <div class="side">
           <section class="panel">
             <div class="ph"><h2>Ödeme</h2></div>
-            ${cur.rev ? `<div class="split"><i class="c1" style="flex:${cur.cash || 0.0001}"></i><i class="c2" style="flex:${cur.card || 0.0001}"></i></div>
+            ${cur.rev ? `<div class="split"><i class="c1" style="flex:${cur.cash || 0.0001}"></i><i class="c2" style="flex:${cur.card || 0.0001}"></i>${cur.online ? `<i class="c3" style="flex:${cur.online}"></i>` : ''}</div>
               <div class="leg"><span><i class="sw c1"></i>Nakit <b class="money">${tl(cur.cash)}</b> <span class="muted">${pct(cur.cash / cur.rev)}</span></span>
-              <span><i class="sw c2"></i>Kart <b class="money">${tl(cur.card)}</b> <span class="muted">${pct(cur.card / cur.rev)}</span></span></div>
+              <span><i class="sw c2"></i>Kart <b class="money">${tl(cur.card)}</b> <span class="muted">${pct(cur.card / cur.rev)}</span></span>
+              ${cur.online ? `<span><i class="sw c3"></i>Online platform <b class="money">${tl(cur.online)}</b> <span class="muted">${pct(cur.online / cur.rev)}</span></span>` : ''}</div>
               ${cur.disc ? `<p class="small muted" style="margin:8px 0 0">Toplam indirim: <span class="money">${tl(cur.disc)}</span></p>` : ''}` : '<p class="muted">Satış yok.</p>'}
           </section>
           ${hrs.length ? `<section class="panel"><div class="ph"><h2>Saatlik yoğunluk</h2></div>
@@ -161,7 +162,7 @@
         <summary><h2>Fişler (${cur.n})</h2></summary>
         ${data.orders.length ? `<table class="stack"><thead><tr><th>Zaman</th><th>Masa</th><th>Ürünler</th><th>Ödeme</th><th class="r">Tutar</th><th></th></tr></thead><tbody>
           ${data.orders.slice(0, 300).map(o => `<tr><td class="num">${new Date(o.ts).toLocaleString('tr-TR', period === 'day' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
-            <td>${o.table ? 'Masa ' + esc(o.table) : o.historical ? '<span class="badge wait">Eski fiş</span>' : '—'}</td>
+            <td>${o.table ? 'Masa ' + esc(o.table) : o.online ? `<span class="badge">${esc({ yemeksepeti: 'Yemeksepeti', getir: 'Getir', trendyol: 'Trendyol', test: 'Deneme' }[o.source] || 'Online')}</span>` : o.historical ? '<span class="badge wait">Eski fiş</span>' : '—'}</td>
             <td class="small">${(o.items || []).map(l => `${l.qty}× ${esc(l.name)}${l.variant ? ' (' + esc(l.variant) + ')' : ''}`).join(', ')}</td>
             <td>${esc(Store.payLabel(o)) || '—'}</td>
             <td class="r money"><b>${tl(o.total)}</b></td><td class="r"><button class="btn sm ghost" data-delord="${esc(o.id)}">Sil</button></td></tr>`).join('')}

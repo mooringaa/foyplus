@@ -51,7 +51,7 @@ window.Store = (() => {
   const costOf = (p, variantName) => recipeOf(p, variantName).reduce((a, x) => a + (S.ing.get(x.ing)?.cost || 0) * x.qty, 0);
   /* ödeme: tek yöntemli fişte {payment}, bölünmüşte {payment:'karma', payments:[{method,amount}]} */
   const payOf = (o, m) => Array.isArray(o.payments) && o.payments.length ? o.payments.filter(p => p.method === m).reduce((a, p) => a + (+p.amount || 0), 0) : o.payment === m ? (+o.total || 0) : 0;
-  const payLabel = o => Array.isArray(o.payments) && o.payments.length > 1 ? o.payments.map(p => `${p.method === 'kart' ? 'Kart' : 'Nakit'} ${tl(p.amount)}`).join(' + ') : o.payment === 'kart' ? 'Kart' : o.payment === 'nakit' ? 'Nakit' : '';
+  const payLabel = o => Array.isArray(o.payments) && o.payments.length > 1 ? o.payments.map(p => `${p.method === 'kart' ? 'Kart' : 'Nakit'} ${tl(p.amount)}`).join(' + ') : o.payment === 'kart' ? 'Kart' : o.payment === 'nakit' ? 'Nakit' : o.payment === 'online' ? 'Online' + (o.source && o.source !== 'masa' ? ` (${o.source})` : '') : '';
   const products = () => [...S.prod.values()].sort((a, b) => (a.cat || '').localeCompare(b.cat || '', 'tr') || (a.sort ?? 0) - (b.sort ?? 0) || a.name.localeCompare(b.name, 'tr'));
   const ingredients = () => [...S.ing.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 

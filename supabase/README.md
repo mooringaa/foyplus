@@ -36,3 +36,49 @@ Sonra `js/config.js` içinde `ai: true` yapın. Kurmazsanız fişler "Elle gir" 
 - `anon` rolün tablolarda hiçbir yetkisi yok; okuma/yazma yalnızca `authenticated`.
 - Claude API anahtarı yalnızca Edge Function'da (sunucu) durur.
 - Her satırda `updated_at` / `updated_by`: kim ne zaman değiştirdi.
+
+## 5. Online sipariş (Yemeksepeti, Getir, Trendyol Yemek)
+Siparişler `online_orders` tablosuna düşer ve uygulamada **Paket** ekranında sesli uyarıyla görünür.
+Kabul edince ürün eşleştirmesi yapılır, malzemeler stoktan düşer, satış ciroya "Online platform" ödemesi olarak girer.
+Platform bağlı değilken **Paket → Deneme siparişi** ile akışı deneyebilirsiniz.
+
+**Ortak ayar** (bir kez):
+```bash
+supabase secrets set DELIVERY_WEBHOOK_KEY=$(openssl rand -hex 24)   # anahtarı bir yere not edin
+supabase secrets set DELIVERY_BUSINESS_ID=<işletme kimliği>          # SQL: select id, name from businesses;
+supabase functions deploy delivery-webhook --no-verify-jwt
+supabase functions deploy delivery-trendyol --no-verify-jwt
+```
+
+**Trendyol Yemek** — API anahtarını kendiniz alabilirsiniz:
+1. partner.trendyol.com → sağ üstte mağaza adı → Hesap Bilgilerim → Entegrasyon Bilgileri: Satıcı ID, API Key, API Secret.
+2. `supabase secrets set TRENDYOL_SELLER_ID=... TRENDYOL_API_KEY=... TRENDYOL_API_SECRET=... TRENDYOL_EXECUTOR_EMAIL=<panel e-postanız>`
+3. Dakikada bir çalıştırma — SQL Editor'de (Database → Extensions'tan `pg_cron` ve `pg_net` açık olmalı):
+```sql
+select cron.schedule('trendyol-siparis', '* * * * *', $$
+  select net.http_post(
+    url := 'https://<proje-ref>.supabase.co/functions/v1/delivery-trendyol?k=<DELIVERY_WEBHOOK_KEY>',
+    headers := '{"Content-Type":"application/json"}'::jsonb, body := '{}'::jsonb)
+$$);
+```
+4. Edge Functions → delivery-trendyol → Logs: ilk çalıştırmada "trendyol örnek paket" satırını kontrol edin.
+   Uç nokta adresi farklıysa `TRENDYOL_PACKAGES_URL` gizli değişkeniyle değiştirin (developers.tgoapps.com).
+
+**Getir** ve **Yemeksepeti** — API erişimini platformdaki hesap yöneticiniz açar (POS entegrasyonu başvurusu).
+Sipariş bildirim (webhook) adresi olarak şunları verin:
+```
+https://<proje-ref>.supabase.co/functions/v1/delivery-webhook?p=getir&k=<DELIVERY_WEBHOOK_KEY>
+https://<proje-ref>.supabase.co/functions/v1/delivery-webhook?p=getir&e=cancel&k=<DELIVERY_WEBHOOK_KEY>      (iptal)
+https://<proje-ref>.supabase.co/functions/v1/delivery-webhook?p=yemeksepeti&k=<DELIVERY_WEBHOOK_KEY>
+```
+**Entegratör** (tek API'den tüm platformlar) kullanırsanız `?p=generic` adresine şu biçimde POST ettirin:
+```json
+{ "platform": "getir", "extId": "A1B2", "code": "4821", "items": [{"name": "Latte", "qty": 2, "price": 120, "note": "şekersiz"}],
+  "total": 240, "payment": "online", "delivery": "platform",
+  "customer": {"name": "Ayşe", "phone": "05xx", "address": "…", "note": "zili çalmayın"} }
+```
+İptal için aynı adrese `{"platform":"getir","extId":"A1B2","status":"cancelled"}`.
+
+> Getir, Yemeksepeti ve Trendyol alan eşlemeleri herkese açık dokümanlara göre yazıldı, gerçek hesapla denenmedi.
+> Erişim açılınca ilk siparişi Logs'tan kontrol edin. Kabul/hazır durumunu platforma geri bildirme henüz yok:
+> platform tabletinden/panelinden de onaylayın.
