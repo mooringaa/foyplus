@@ -226,7 +226,8 @@
       const a = e.target.closest('[data-act]'); if (!a) return;
       ({ 'theme-auto': async () => { await Theme.set(null); App.render(true); toast('Cihaz ayarı izleniyor'); },
         areas: () => Tables.editAreas(),
-        'loy-list': () => Loyalty.listSheet(),
+        'loy-list': () => Loyalty.listSheet('all'),
+        'loy-miss': () => Loyalty.listSheet('miss'),
         'qr-print': () => Online.printQr(),
         'rep-test': () => WaReport.testLast(),
         'rev-print': () => Review.printCard(),

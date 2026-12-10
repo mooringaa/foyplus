@@ -643,3 +643,29 @@ begin
 end $$;
 revoke all on function public.register_orders(uuid, bigint, bigint) from public, anon;
 grant execute on function public.register_orders(uuid, bigint, bigint) to authenticated;
+
+-- ============================================================
+-- Müşterinin kendi sadakat kartı (giriş gerektirmez)
+-- Kart, müşteriye WhatsApp'tan gönderilen kişisel bağlantıdaki tahmin edilemez anahtarla (customers.data.key) açılır;
+-- telefon numarasıyla sorgu yoktur. Yalnızca ad (ilk kelime), damga, ödül ve davet kodu döner.
+create or replace function public.loyalty_card(p_business uuid, p_key text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare c jsonb; s jsonb; bname text; refs int;
+begin
+  if p_key is null or length(p_key) < 16 then return null; end if;
+  select data into c from customers where business_id = p_business and data->>'key' = p_key limit 1;
+  if c is null then return null; end if;
+  select data into s from settings where business_id = p_business and id = 'main';
+  if s is null or coalesce((s->'loyalty'->>'enabled')::boolean, false) = false then return null; end if;
+  select name into bname from businesses where id = p_business;
+  select count(*) into refs from customers where business_id = p_business and data->>'referredBy' = c->>'id' and data ? 'refDone';
+  return jsonb_build_object(
+    'biz', bname, 'name', split_part(coalesce(c->>'name', ''), ' ', 1),
+    'stamps', coalesce((c->>'stamps')::numeric, 0)::int, 'need', coalesce((s->'loyalty'->>'need')::int, 9),
+    'rewards', coalesce((c->>'rewards')::numeric, 0)::int, 'visits', coalesce((c->>'visits')::numeric, 0)::int,
+    'cats', coalesce(s->'loyalty'->'cats', '[]'::jsonb), 'refs', refs,
+    'ref', case when coalesce((s->'loyalty'->'ref'->>'enabled')::boolean, false) then c->>'ref' end,
+    'inviter', coalesce((s->'loyalty'->'ref'->>'inviter')::int, 2), 'invitee', coalesce((s->'loyalty'->'ref'->>'invitee')::int, 1));
+end $$;
+revoke all on function public.loyalty_card(uuid, text) from public;
+grant execute on function public.loyalty_card(uuid, text) to anon, authenticated;

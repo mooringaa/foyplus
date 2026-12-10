@@ -5,7 +5,8 @@
  */
 (() => {
   const cfg = window.FOY_CONFIG || {}, q = new URLSearchParams(location.search);
-  const bid = q.get('b') || '', table = parseInt(q.get('m'), 10) || null;
+  const bid = q.get('b') || '', table = parseInt(q.get('m'), 10) || null, key = q.get('k') || '';
+  let card = null;
   const sb = cfg.url && cfg.key && window.supabase?.createClient
     ? window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: false, autoRefreshToken: false } })
     : window.DemoSupabase?.();
@@ -24,7 +25,9 @@
 
   async function load() {
     if (!bid || !sb) return fail('Bu QR kod geçersiz.', 'Lütfen garsona sorun.');
+    if (key) { try { const r = await sb.rpc('loyalty_card', { p_business: bid, p_key: key }); card = r.data || null; } catch { } }
     const { data, error } = await sb.rpc('public_menu', { p_business: bid });
+    if ((error || !data) && card) { menu = { name: card.biz, products: [], tables: 0 }; $('#q-name').textContent = card.biz; document.title = `${card.biz} · Kartım`; $('#q-main').innerHTML = cardHtml(); return; }
     if (error) return fail('Menü şu an açılamadı.', 'İnternet bağlantınızı kontrol edip sayfayı yenileyin.');
     if (!data) return fail('Menü kapalı.', 'Lütfen garsondan menü isteyin.');
     menu = data;
@@ -51,6 +54,7 @@
     const cats = [...new Set(menu.products.map(p => p.cat))];
     const groups = cats.filter(c => !cat || c === cat).map(c => ({ c, ps: menu.products.filter(p => p.cat === c) }));
     $('#q-main').innerHTML = `
+      ${cardHtml()}
       ${menu.welcome ? `<p class="q-welcome">${esc(menu.welcome)}</p>` : ''}
       ${(() => { const r = menu.products.map(happy).find(Boolean); return r ? `<p class="q-happy"><b>${esc(r.name || 'Happy hour')}</b> · ${r.cats?.length ? esc(r.cats.join(', ')) : 'tüm menüde'} %${esc(r.pct)} indirim · ${esc(r.to)}'a kadar</p>` : ''; })()}
       ${!canOrder() && menu.order && !table ? '<p class="q-info">Sipariş vermek için masanızdaki QR kodu okutun.</p>' : ''}
@@ -65,6 +69,27 @@
       ${reviewCard()}
       <p class="q-foot">Fiyatlara KDV dahildir.</p>`;
     bar();
+  }
+
+  /* müşterinin kendi sadakat kartı (kişisel bağlantı ?k=) */
+  function cardHtml() {
+    if (!card) return key ? '<p class="q-info">Kart bulunamadı ya da sadakat programı kapalı.</p>' : '';
+    const have = card.stamps, need = card.need, ready = have >= need, left = Math.max(0, need - have);
+    const dots = Array.from({ length: need }, (_, i) => `<i class="${i < Math.min(have, need) ? 'on' : ''}">${i === need - 1 ? '🎁' : ''}</i>`).join('');
+    return `<section class="q-card">
+      <div class="q-card-h"><span>Sadakat kartı</span><b>${esc(card.name ? 'Merhaba ' + card.name : card.biz)}</b></div>
+      <div class="q-dots">${dots}</div>
+      <p class="q-card-msg">${ready ? '🎉 <b>Ödülün hazır!</b> Kasada telefon numaranı söyle, 1 ürün bizden.' : `<b>${have}/${need}</b> damga · ${left} ${card.cats?.length ? card.cats.join('/').toLocaleLowerCase('tr') : 'ürün'} sonra 1'i bedava`}</p>
+      <p class="q-small" style="margin:0">${card.visits} ziyaret${card.rewards ? ` · ${card.rewards} ödül kazandın` : ''}</p>
+      ${card.ref ? `<div class="q-ref"><div><small>Arkadaşını getir</small><b>${esc(card.ref)}</b><span class="q-small">Arkadaşın kasada bu kodu söylesin: ilk alışverişinde o <b>+${card.invitee}</b>, sen <b>+${card.inviter}</b> damga kazanın.${card.refs ? ` Şimdiye kadar ${card.refs} arkadaşını getirdin!` : ''}</span></div>
+        <button class="q-btn primary q-share" data-share>Davet et</button></div>` : ''}
+    </section>`;
+  }
+  async function shareInvite() {
+    const menuUrl = location.origin + location.pathname + '?b=' + encodeURIComponent(bid);
+    const text = `${card.biz}'e gel! Kasada davet kodum ${card.ref}'yi söyle, ilk alışverişinde +${card.invitee} damga kazan ☕\nMenü: ${menuUrl}`;
+    if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
   }
 
   const STAR = '<span class="q-stars" aria-hidden="true">★★★★★</span>';
@@ -137,6 +162,7 @@
     const c = e.target.closest('[data-cat]'); if (c && !c.closest('.q-sheet')) { cat = c.dataset.cat; render(); window.scrollTo({ top: 0 }); return; }
     const a = e.target.closest('[data-add]'); if (a) return add(a.dataset.add);
     if (e.target.closest('[data-cart]')) return cartSheet();
+    if (e.target.closest('[data-share]')) return shareInvite();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   load();

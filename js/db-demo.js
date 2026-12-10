@@ -118,6 +118,15 @@ window.DemoSupabase = () => {
   async function rpc(name, args) {
     await wait(250);
     /* QR menü: giriş gerektirmez (gerçek şemadaki public_menu / qr_order ile aynı kurallar) */
+    if (name === 'loyalty_card') {
+      const s = T('settings').find(r => r.business_id === args.p_business && r.id === 'main')?.data || {};
+      const c = T('customers').find(r => r.business_id === args.p_business && r.data.key && r.data.key === args.p_key)?.data;
+      if (!c || !s.loyalty?.enabled || String(args.p_key || '').length < 16) return { data: null, error: null };
+      const b = T('businesses').find(x => x.id === args.p_business);
+      return { data: { biz: b?.name || '', name: String(c.name || '').split(' ')[0], stamps: +c.stamps || 0, need: s.loyalty.need || 9, rewards: +c.rewards || 0, visits: +c.visits || 0,
+        cats: s.loyalty.cats || [], refs: T('customers').filter(r => r.data.referredBy === c.id && r.data.refDone).length,
+        ref: s.loyalty.ref?.enabled ? c.ref : null, inviter: s.loyalty.ref?.inviter ?? 2, invitee: s.loyalty.ref?.invitee ?? 1 }, error: null };
+    }
     if (name === 'public_menu' || name === 'qr_order') {
       const s = T('settings').find(r => r.business_id === args.p_business && r.id === 'main')?.data || {};
       const prods = T('products').filter(r => r.business_id === args.p_business && !r.data.qrHidden).map(r => r.data);

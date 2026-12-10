@@ -70,3 +70,14 @@ main{max-width:720px;margin:0 auto;padding:12px 16px 120px}
 .q-stars{color:#f5a623;font-size:18px;letter-spacing:1px;white-space:nowrap}
 .q-go{font-size:26px;color:var(--muted)}
 .q-done .q-review{width:100%}
+/* müşterinin kendi kartı */
+.q-card{margin:6px 0 16px;padding:18px;border-radius:18px;background:linear-gradient(135deg,#2b1b14,#4a2f22);color:#fff;display:grid;gap:12px;box-shadow:0 8px 24px #0002}
+.q-card-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.q-card-h span{font-size:13px;color:#e9ddd2;text-transform:uppercase;letter-spacing:.06em}.q-card-h b{font-size:18px}
+.q-dots{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:8px}
+.q-dots i{aspect-ratio:1;border-radius:50%;border:2px solid var(--crema);display:grid;place-items:center;font-style:normal;font-size:16px}
+.q-dots i.on{background:var(--crema)}
+.q-card-msg{margin:0;font-size:16px}
+.q-card .q-small{color:#e9ddd2}
+.q-ref{display:flex;gap:12px;align-items:center;background:#ffffff14;border-radius:14px;padding:12px}
+.q-ref>div{flex:1;display:grid;gap:2px}.q-ref small{color:#e9ddd2;font-size:12px;text-transform:uppercase;letter-spacing:.06em}.q-ref b{font-size:22px;letter-spacing:.12em;color:var(--crema)}
+.q-share{padding:12px 16px;white-space:nowrap}

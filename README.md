@@ -15,7 +15,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | **Satış kuralları** | Happy hour (gün/saat/kategori/% indirim, masada ve QR menüde otomatik), tükendi işareti (Masalar → "Tükendi işaretle", Menü; isteğe bağlı stoktan otomatik). |
 | **Gün sonu raporu** | Kasa kapanınca rapor PDF olarak hazırlanır; kayıtlı 1–2 kişiye WhatsApp'tan tek dokunuşla gönderilir (Ayarlar → Gün sonu raporu). |
 | **Paket** | Yemeksepeti, Getir ve Trendyol Yemek siparişleri sesli uyarıyla düşer; kabul edince menü ürünüyle eşleşir, stoktan düşer ve ciroya girer. Durum: yeni → hazırlanıyor → hazır → teslim. |
-| **Sadakat** | Damga kartı: müşteri telefonuyla tanınır, seçili kategorilerdeki her ürün 1 damga; hedefe ulaşınca bir ürün bedava. Ayarlar → Sadakat programı. |
+| **Sadakat** | Damga kartı: müşteri telefonuyla tanınır, seçili kategorilerdeki her ürün 1 damga; hedefe ulaşınca bir ürün bedava. Müşteriye kişisel kart bağlantısı (WhatsApp), arkadaşını getir (davet kodu, iki tarafa bonus damga), "seni özledik" hatırlatması. Ayarlar → Sadakat programı. |
 | **Analiz** | Günlük / haftalık / aylık / yıllık ciro, brüt kâr, ürün bazında kârlılık, ödeme dağılımı, saatlik yoğunluk, giderler. |
 | **Fişler** | Eski fişlerin fotoğrafını çek, Claude okusun, kontrol edip geçmiş sipariş olarak kaydet. |
 
