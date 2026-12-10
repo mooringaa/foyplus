@@ -63,7 +63,7 @@
 
       ${window.Rules?.settingsHtml() || ''}
       ${window.Loyalty?.settingsHtml() || ''}
-      ${window.DayReport?.settingsHtml() || ''}
+      ${window.WaReport?.settingsHtml() || ''}
       ${window.Online?.qrSettingsHtml() || ''}
       ${window.Online?.settingsHtml() || ''}
 
@@ -173,7 +173,7 @@
     el.querySelectorAll('.set-nav a').forEach(a => a.onclick = e => { e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
     window.Rules?.bindSettings(el);
-    window.DayReport?.bindSettings(el);
+    window.WaReport?.bindSettings(el);
     window.Loyalty?.bindSettings(el);
     window.Online?.bindSettings(el);
     window.Online?.bindQrSettings(el);
@@ -226,6 +226,7 @@
         areas: () => Tables.editAreas(),
         'loy-list': () => Loyalty.listSheet(),
         'qr-print': () => Online.printQr(),
+        'rep-test': () => WaReport.testLast(),
         invite: () => newInvite(),
         logout: () => Auth.logout(),
         'export-json': () => exportJson(a),

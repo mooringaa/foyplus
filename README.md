@@ -11,7 +11,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | **Stok** | Malzemeler, paketli alım girişi (ör. 12 kutu süt), ortalama maliyet, sayım düzeltmesi, azalan stok uyarısı. |
 | **QR menü** | Masadaki QR'ı okutan müşteri menüyü görür, isterse sipariş verir (not ekleyerek). Sipariş Paket ekranına ve masa kartına düşer, onaylanınca masanın adisyonuna eklenir. Ayarlar → QR menü: aç/kapat, QR kodlarını yazdır. |
 | **Satış kuralları** | Happy hour (gün/saat/kategori/% indirim, masada ve QR menüde otomatik), tükendi işareti (Masalar → "Tükendi işaretle", Menü; isteğe bağlı stoktan otomatik). |
-| **Gün sonu raporu** | Kasa kapanınca rapor Telegram'a otomatik gider (Ayarlar → Otomatik gün sonu raporu). |
+| **Gün sonu raporu** | Kasa kapanınca rapor PDF olarak hazırlanır; kayıtlı 1–2 kişiye WhatsApp'tan tek dokunuşla gönderilir (Ayarlar → Gün sonu raporu). |
 | **Paket** | Yemeksepeti, Getir ve Trendyol Yemek siparişleri sesli uyarıyla düşer; kabul edince menü ürünüyle eşleşir, stoktan düşer ve ciroya girer. Durum: yeni → hazırlanıyor → hazır → teslim. |
 | **Sadakat** | Damga kartı: müşteri telefonuyla tanınır, seçili kategorilerdeki her ürün 1 damga; hedefe ulaşınca bir ürün bedava. Ayarlar → Sadakat programı. |
 | **Analiz** | Günlük / haftalık / aylık / yıllık ciro, brüt kâr, ürün bazında kârlılık, ödeme dağılımı, saatlik yoğunluk, giderler. |
@@ -60,7 +60,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | `supabase/functions/read-receipt` | Fiş okuma sunucu fonksiyonu |
 | `js/loyalty.js` | Sadakat programı (damga kartı) |
 | `js/rules.js` | Happy hour ve otomatik tükendi ayarları |
-| `js/dayreport.js` | Telegram gün sonu raporu ayarları |
+| `js/wareport.js` | Gün sonu raporu PDF'i ve WhatsApp gönderimi |
 | `js/online.js` | Online siparişler (Paket ekranı), QR menü ayarları ve QR yazdırma |
 | `qr.html`, `js/qr.js`, `css/qr.css` | Müşterinin gördüğü QR menü sayfası |
 | `js/vendor/qrcode.js` | QR kod üretici (MIT, Kazuhiko Arase) |

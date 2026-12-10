@@ -620,3 +620,25 @@ grant execute on function public.report_channel_status(uuid) to authenticated;
 grant execute on function public.delete_report_channel(uuid) to authenticated;
 grant execute on function public.report_test(uuid) to authenticated;
 grant execute on function public.report_test_result(uuid, bigint) to authenticated;
+
+-- ============================================================
+-- Gün sonu raporu (WhatsApp/PDF): kasayı çalışan kapatırsa, sahibin izniyle (settings.report.staff)
+-- yalnızca az önce kapanan kasa gününün fişleri raporu hazırlamak için okunabilir.
+create or replace function public.register_orders(p_business uuid, p_open bigint, p_close bigint)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare s jsonb;
+begin
+  if not public.is_member(p_business) then raise exception 'yetki yok' using errcode = '42501'; end if;
+  if not public.is_owner(p_business) then
+    select data into s from settings where business_id = p_business and id = 'main';
+    if coalesce((s->'report'->>'staff')::boolean, false) = false then raise exception 'Rapor gönderme izni yok' using errcode = '42501'; end if;
+    if p_close < (extract(epoch from now()) * 1000)::bigint - 86400000 then raise exception 'Yalnızca son 24 saatte kapanan kasa' using errcode = '42501'; end if;
+    if not exists (select 1 from registers where business_id = p_business and id like 'r\_%'
+                     and (data->>'openedAt')::bigint = p_open and (data->>'closedAt')::bigint = p_close) then
+      raise exception 'Kasa kaydı bulunamadı' using errcode = '22023';
+    end if;
+  end if;
+  return coalesce((select jsonb_agg(data) from orders where business_id = p_business and ts >= p_open and ts <= p_close + 1), '[]'::jsonb);
+end $$;
+revoke all on function public.register_orders(uuid, bigint, bigint) from public, anon;
+grant execute on function public.register_orders(uuid, bigint, bigint) to authenticated;

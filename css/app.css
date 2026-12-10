@@ -640,3 +640,12 @@ td.nowrap{white-space:nowrap}
 .chip-chk{position:relative;user-select:none}
 .chip-chk input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .chip-chk:has(input:focus-visible){outline:2px solid var(--crema);outline-offset:2px}
+/* WhatsApp rapor gönderimi */
+.wa-figs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wa-figs div{background:var(--panel);border-radius:12px;padding:10px 12px;display:grid;gap:2px}.wa-figs small{color:var(--muted)}.wa-figs b{font-size:19px}
+.wa-list{display:grid;gap:8px}
+.btn.wa{display:flex;align-items:center;gap:12px;background:#25d366;border-color:#25d366;color:#fff;text-align:start;justify-content:flex-start}
+.btn.wa small{display:block;font-weight:400;opacity:.9;font-size:13px}
+.wa-ico{display:grid;place-items:center}
+.diff-ok{color:#1f7a55}.diff-short{color:var(--coral)}.diff-over{color:#2f6fb0}
+.btn.wa .grow{flex:1}

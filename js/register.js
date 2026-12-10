@@ -128,7 +128,8 @@ window.Register = (() => {
       save('registers', rec);
       Store.remove('registers', 'current');
       App.closeSheet();
-      if (isOwner()) { hist.extra = rec; hist.state = 'idle'; resultSheet(rec); } else toast('Kasa kapatıldı ✓');
+      if (isOwner()) { hist.extra = rec; hist.state = 'idle'; if (!(await window.WaReport?.afterClose(rec, { owner: true }))) resultSheet(rec); }
+      else if (!(await window.WaReport?.afterClose(rec, { owner: false }))) toast('Kasa kapatıldı ✓');
     };
   }
 
@@ -240,7 +241,7 @@ window.Register = (() => {
     return `
       <div class="view-head"><div class="grow"><a class="small linkish no-print" href="#kasa">← Kasa</a><h1>Gün sonu raporu</h1><p class="print-only">${esc(Auth.business?.name || '')}</p>
         <p>${esc(day(rec.openedAt))} · ${hm(rec.openedAt)} (${who(rec.openedBy)}) → ${new Date(rec.closedAt).toDateString() !== new Date(rec.openedAt).toDateString() ? esc(day(rec.closedAt)) + ' ' : ''}${hm(rec.closedAt)} (${who(rec.closedBy)})</p></div>
-        <div class="rep-acts no-print"><button class="btn" data-act="print">Yazdır / PDF</button><button class="btn primary" data-act="share">Paylaş</button></div></div>
+        <div class="rep-acts no-print"><button class="btn" data-act="print">Yazdır / PDF</button><button class="btn primary" data-act="share">WhatsApp / PDF</button></div></div>
       <div class="rep">
         <section class="kasa-card"><h2 class="rep-h">Kasa özeti</h2>${cashBlock(rec, sm)}
           <p class="small muted" style="margin:0">Kasadan alınan <b class="money">${tl(rec.takenOut)}</b> · yarına bırakılan <b class="money">${tl(rec.leftInDrawer)}</b></p>
@@ -288,7 +289,7 @@ window.Register = (() => {
     const rid = location.hash.startsWith('#kasa-') ? decodeURIComponent(location.hash.slice(6)) : '';
     if (rid && isOwner()) {
       const rec = hist.list.find(x => x.id === rid);
-      if (rec) { el.innerHTML = reportHtml(rec); el.onclick = e => { const a = e.target.closest('[data-act]')?.dataset.act; if (a === 'print') window.print(); else if (a === 'share') shareReport(rec); }; return; }
+      if (rec) { el.innerHTML = reportHtml(rec); el.onclick = e => { const a = e.target.closest('[data-act]')?.dataset.act; if (a === 'print') window.print(); else if (a === 'share') (window.WaReport ? WaReport.open(rec, hist.orders) : shareReport(rec)); }; return; }
       if (hist.state === 'idle') loadHist();
       el.innerHTML = hist.state === 'ok' ? '<div class="empty">Rapor bulunamadı. <a href="#kasa">Kasa</a></div>' : '<div class="empty">Rapor yükleniyor…</div>';
       return;
@@ -330,5 +331,5 @@ window.Register = (() => {
   }
 
   App.register('kasa', { live: true, render, enter: () => { hist.state = 'idle'; } });
-  return { ensureOpen, openSheet, chip };
+  return { ensureOpen, openSheet, chip, summary };
 })();
