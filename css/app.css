@@ -899,3 +899,18 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--crema);b
 .empty.has-art{border-style:dashed}
 .pimg.none{display:grid;place-items:center;color:var(--cc,var(--crema));background:color-mix(in srgb,var(--cc,var(--crema)) 14%,var(--paper))}
 .pimg.none .ic{width:38px;height:38px;opacity:.9}
+
+/* ---------- alerjenler ---------- */
+.alg-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.alg-chip{min-height:40px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font:500 14.5px var(--font);cursor:pointer}
+.alg-chip:hover{border-color:var(--crema)}
+.alg-chip[aria-pressed=true]{background:var(--coral-soft);border-color:var(--coral);color:var(--ink);font-weight:600}
+.alg-chip[aria-pressed=true]::before{content:"✓ ";color:var(--coral)}
+.alg-chip.sug:not([aria-pressed=true]){border-style:dashed;border-color:var(--coral)}
+.alg-diets .alg-chip[aria-pressed=true]{background:var(--ok-soft);border-color:var(--ok)}
+.alg-diets .alg-chip[aria-pressed=true]::before{color:var(--ok)}
+.alg-sugbox{align-items:center;margin:6px 0}
+.alg{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px;font-size:12.5px;line-height:1.35}
+.alg i{font-style:normal}
+.alg-list{color:var(--muted)}
+.alg-diet{background:var(--ok-soft);color:var(--ink);padding:1px 8px;border-radius:999px;font-weight:600;font-size:12px}

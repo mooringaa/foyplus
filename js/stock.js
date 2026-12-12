@@ -25,7 +25,7 @@
         ${ps.map(p => {
           const c = costOf(p), pr = +p.price || 0, noRec = !(p.recipe || []).length;
           return `<tr data-edit="${esc(p.id)}">
-            <td><div class="m-prod">${p.img ? `<img class="m-thumb" src="${esc(p.img)}" alt="" loading="lazy">` : `<span class="m-thumb none" aria-hidden="true">${window.Art?.catIcon(p.cat) || ''}</span>`}<div><b>${esc(p.name)}</b>${Store.isOut(p) ? ' <span class="badge low">Tükendi</span>' : ''}${(p.variants || []).length ? `<div class="small muted">${p.variants.map(v => esc(v.name) + ' ' + (v.priceDelta ? (v.priceDelta > 0 ? '+' : '') + tl(v.priceDelta) : '')).join(' · ')}</div>` : ''}</div></div></td>
+            <td><div class="m-prod">${p.img ? `<img class="m-thumb" src="${esc(p.img)}" alt="" loading="lazy">` : `<span class="m-thumb none" aria-hidden="true">${window.Art?.catIcon(p.cat) || ''}</span>`}<div><b>${esc(p.name)}</b>${Store.isOut(p) ? ' <span class="badge low">Tükendi</span>' : ''}${(p.variants || []).length ? `<div class="small muted">${p.variants.map(v => esc(v.name) + ' ' + (v.priceDelta ? (v.priceDelta > 0 ? '+' : '') + tl(v.priceDelta) : '')).join(' · ')}</div>` : ''}${Allergens.badges(p, esc)}</div></div></td>
             <td class="r money">${tl(pr)}</td>
             <td class="r money cost">${noRec ? '<span class="muted">reçete yok</span>' : tl(c)}</td>
             <td class="r money cost">${noRec ? '' : tl(pr - c)}</td>
@@ -57,7 +57,8 @@
 
     const toProduct = () => ({
       id: d.id, name: d.name.trim(), cat: d.cat.trim(), price: n(d.price), sort: d.sort ?? 0,
-      ...(String(d.desc || '').trim() ? { desc: String(d.desc).trim().slice(0, 140) } : {}), ...(d.img ? { img: d.img } : {}), ...(d.qrHidden ? { qrHidden: true } : {}), ...(d.soldOut ? { soldOut: true } : {}),
+      ...(String(d.desc || '').trim() ? { desc: String(d.desc).trim().slice(0, 140) } : {}), ...(d.img ? { img: d.img } : {}),
+      ...((d.allergens || []).length ? { allergens: Allergens.clean(d.allergens) } : {}), ...((d.diet || []).length ? { diet: Allergens.clean(d.diet) } : {}), ...(d.qrHidden ? { qrHidden: true } : {}), ...(d.soldOut ? { soldOut: true } : {}),
       recipe: d.recipe.filter(r => r.ing && n(r.qty) > 0).map(r => ({ ing: r.ing, qty: n(r.qty) })),
       variants: d.variants.filter(v => v.name.trim()).map(v => ({
         name: v.name.trim(), priceDelta: n(v.priceDelta),
@@ -87,6 +88,17 @@
         row.querySelector('.r-cost').textContent = ing ? tl((ing.cost || 0) * n(r.qty)) : '';
       });
     }
+    /* alerjenler: 14 zorunlu alerjen + vegan/vejetaryen; reçetedeki malzemelerden öneri */
+    const algSug = () => Allergens.suggest(d.recipe.map(r => S.ing.get(r.ing)?.name)).filter(k => !(d.allergens || []).includes(k));
+    function algHtml() {
+      const on = new Set([...(d.allergens || []), ...(d.diet || [])]), sug = algSug();
+      const chip = a => `<button type="button" class="alg-chip ${sug.includes(a.k) ? 'sug' : ''}" aria-pressed="${on.has(a.k)}" data-alg="${a.k}"${a.hint ? ` title="${esc(a.hint)}"` : ''}>${esc(a.name)}</button>`;
+      return `<div class="sub"><h3>Alerjenler</h3><p class="small muted">QR menüde ürünün altında "İçerir: …" olarak görünür. Emin olmadığınız bir alerjen varsa işaretli bırakın.</p></div>
+        ${sug.length ? `<div class="note alg-sugbox"><span class="grow">Reçeteye göre bu üründe <b>${sug.map(k => esc(Allergens.name(k))).join(', ')}</b> olabilir.</span><button type="button" class="btn sm" data-alg-sug>İşaretle</button></div>` : ''}
+        <div class="alg-chips" role="group" aria-label="Alerjenler">${Allergens.LIST.map(chip).join('')}</div>
+        <p class="small muted" style="margin:10px 0 0">Beslenme</p>
+        <div class="alg-chips alg-diets" role="group" aria-label="Beslenme">${Allergens.DIET.map(chip).join('')}</div>`;
+    }
     function draw() {
       body.innerHTML = `
         <div class="row">
@@ -99,6 +111,7 @@
           <label class="f" style="flex:3 1 260px"><span>Açıklama <small class="muted">(QR menüde görünür, isteğe bağlı)</small></span><input id="p-desc" maxlength="140" value="${esc(d.desc || '')}" placeholder="ör. Çift shot espresso, buharlanmış süt"></label>
           <label class="chk" style="align-self:end;padding-bottom:10px"><input type="checkbox" id="p-qrh" ${d.qrHidden ? 'checked' : ''}> <span>QR menüde gizle</span></label>
         </div>
+        ${algHtml()}
         <div class="sub"><h3>Reçete</h3><p class="small muted">Bir porsiyonda kullanılan malzemeler. Satışta bu miktarlar stoktan düşer.</p></div>
         <div class="rlist">${d.recipe.map((r, i) => `<div class="rrow" data-r="${i}">
             <select aria-label="Malzeme">${ingOptions(r.ing)}</select>
@@ -135,6 +148,14 @@
     body.oninput = () => { collect(); summary(); };
     body.onchange = () => { collect(); summary(); };
     body.onclick = async e => {
+      const ac = e.target.closest('[data-alg]');
+      if (ac) {
+        collect(); const k = ac.dataset.alg, key = Allergens.DIET.some(x => x.k === k) ? 'diet' : 'allergens';
+        const set = new Set(d[key] || []); set.has(k) ? set.delete(k) : set.add(k);
+        if (key === 'diet' && k === 'vegan' && set.has('vegan')) set.add('vejetaryen');
+        d[key] = [...set]; draw(); return;
+      }
+      if (e.target.closest('[data-alg-sug]')) { collect(); d.allergens = [...new Set([...(d.allergens || []), ...algSug()])]; draw(); return; }
       const t = e.target.closest('button'); if (!t) return;
       if ('addR' in t.dataset) { collect(); d.recipe.push({ ing: '', qty: '' }); draw(); }
       else if (t.dataset.delR) { collect(); d.recipe.splice(+t.dataset.delR, 1); draw(); }

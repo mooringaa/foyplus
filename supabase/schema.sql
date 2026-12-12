@@ -391,6 +391,8 @@ begin
           'id', p.id, 'name', p.data->>'name', 'cat', coalesce(nullif(p.data->>'cat', ''), 'Diğer'),
           'price', coalesce((p.data->>'price')::numeric, 0), 'desc', coalesce(p.data->>'desc', ''),
           'img', case when coalesce(p.data->>'img', '') ~ '^https://' then p.data->>'img' end,
+          'allergens', coalesce((select jsonb_agg(e) from jsonb_array_elements_text(case when jsonb_typeof(p.data->'allergens') = 'array' then p.data->'allergens' else '[]'::jsonb end) e where e ~ '^[a-z_]{2,20}$'), '[]'::jsonb),
+          'diet', coalesce((select jsonb_agg(e) from jsonb_array_elements_text(case when jsonb_typeof(p.data->'diet') = 'array' then p.data->'diet' else '[]'::jsonb end) e where e ~ '^[a-z_]{2,20}$'), '[]'::jsonb),
           'out', coalesce((p.data->>'soldOut')::boolean, false) or (coalesce((s->>'autoSoldOut')::boolean, false) and exists (
                    select 1 from jsonb_array_elements(coalesce(p.data->'recipe', '[]'::jsonb)) r
                    join ingredients i on i.business_id = p_business and i.id = r.value->>'ing'

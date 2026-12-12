@@ -71,13 +71,13 @@
       ${groups.map(g => `<section class="q-grp"><h2><span class="q-gic">${ic(g.c)}</span>${esc(g.c)}</h2>
         ${g.ps.map(p => { const hp = happy(p); return `<article class="q-item ${p.out ? 'out' : ''} ${okUrl(p.img) ? 'has-img' : ''}">
           ${okUrl(p.img) ? `<img class="q-img" src="${esc(p.img)}" alt="" loading="lazy">` : ''}
-          <div class="q-info-col"><b>${esc(p.name)}</b>${p.desc ? `<small>${esc(p.desc)}</small>` : ''}
+          <div class="q-info-col"><b>${esc(p.name)}</b>${p.desc ? `<small>${esc(p.desc)}</small>` : ''}${window.Allergens ? Allergens.badges(p, esc) : ''}
             ${p.variants.length ? `<div class="q-vars">${p.variants.map(v => `<span>${esc(v.name)}${v.priceDelta ? ` ${v.priceDelta > 0 ? '+' : ''}${tl(v.priceDelta)}` : ''}</span>`).join('')}</div>` : ''}</div>
           <div class="q-right">${p.out ? '<span class="q-out">Tükendi</span>' : `<span class="q-price">${hp ? `<s>${tl(p.price)}</s> ` : ''}${tl(priceOf(p, ''))}</span>`}
             ${canOrder() && !p.out ? `<button class="q-add" data-add="${esc(p.id)}" aria-label="${esc(p.name)} ekle">${qtyOf(p.id) ? `<i>${qtyOf(p.id)}</i>` : '+'}</button>` : ''}</div>
         </article>`; }).join('')}</section>`).join('') || '<div class="q-empty"><p>Menüde ürün yok.</p></div>'}
       ${reviewCard()}
-      <p class="q-foot">Fiyatlara KDV dahildir.</p>`;
+      <p class="q-foot">Fiyatlara KDV dahildir.${menu.products.some(p => (p.allergens || []).length) ? '<br>Alerjen bilgisi işletme tarafından verilir. Alerjiniz ya da gıda intoleransınız varsa sipariş vermeden önce lütfen personele danışın.' : ''}</p>`;
     bar();
   }
 

@@ -106,3 +106,9 @@ h2,h3,.q-brand b,.q-price,.q-total b,.q-card-h b,.q-ref b{font-family:"Bricolage
 .q-item.out .q-img{filter:grayscale(1);opacity:.6}
 @media (min-width:560px){.q-img{width:96px;height:96px}}
 .q-card-logo{width:44px;height:44px;object-fit:contain;border-radius:12px;background:#fff;padding:4px;float:right;margin-left:10px}
+/* alerjenler */
+.alg{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px;font-size:12.5px;line-height:1.35}
+.alg i{font-style:normal}
+.alg-list{color:var(--muted)}
+.alg-diet{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ink);padding:1px 8px;border-radius:999px;font-weight:600;font-size:12px}
+.q-foot{line-height:1.5}
