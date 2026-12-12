@@ -29,37 +29,42 @@ window.Floor = (() => {
   const typeOf = p => TYPES[p.s] || TYPES.kare;
   const LABELS = ['Bar', 'Kasa', 'Giriş', 'Pencere', 'Mutfak', 'WC', 'Bitki'];
   let editing = false, drag = null;
+  const AKEY = 'foyplus-farea';
+  let area = (() => { try { return localStorage.getItem(AKEY) || ''; } catch (e) { return ''; } })();
+  const setArea = id => { area = id; try { localStorage.setItem(AKEY, id); } catch (e) {} };
 
   const S = () => Store.S;
   const esc = s => Store.esc(s);
-  const floor = () => { const f = S().settings.floor || {}; return { t: { ...(f.t || {}) }, d: (f.d || []).map(x => ({ ...x })) }; };
+  const aid = a => typeof a === 'number' ? 'a' + a : a || 'a0';      // eski kayıtlarda alan sıra numarasıydı
+  const floor = () => { const f = S().settings.floor || {};
+    return { t: Object.fromEntries(Object.entries(f.t || {}).map(([k, v]) => [k, { ...v, a: aid(v.a) }])), d: (f.d || []).map(x => ({ ...x, a: aid(x.a) })) }; };
   const persist = f => Store.save('settings', { ...S().settings, id: 'main', floor: f });
 
   const size = p => { const t = typeOf(p); return (p.r || 0) % 180 ? [t.h, t.w] : [t.w, t.h]; };
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const boxOf = (no, p) => { const [w, h] = size(p); return { no, x: p.x, y: p.y, w, h }; };
 
-  /* yeri olmayan masalara boş bir yer bul (önce aralıklı, sığmazsa bitişik) */
+  /* w×h büyüklüğünde boş yer bul (önce çevresi boş, sığmazsa bitişik) */
+  function freeSpot(placed, w, h) {
+    for (const gap of [1, 0]) {
+      for (let y = gap; y <= ROWS - h; y += gap ? h + gap : 1)
+        for (let x = gap; x <= COLS - w; x += gap ? w + gap : 1) {
+          const b = { x: x - gap, y: y - gap, w: w + 2 * gap, h: h + 2 * gap };
+          if (!placed.some(o => overlaps(b, o))) return { x, y };
+        }
+    }
+    return { x: 0, y: 0 };
+  }
+  /* alanında yeri olmayan masalara yer ver */
   function layout(groups) {
     const f = floor(); let changed = false;
-    groups.forEach((g, ai) => {
-      const nos = Array.from({ length: g.count }, (_, i) => g.from + i + 1);
-      const placed = nos.filter(n => f.t[n] && f.t[n].a === ai).map(n => boxOf(n, f.t[n]));
-      for (const no of nos) {
-        if (f.t[no] && f.t[no].a === ai) continue;
-        const p = { s: f.t[no]?.s || 'kare', r: f.t[no]?.r || 0, a: ai };
+    groups.forEach(g => {
+      const placed = g.nos.filter(n => f.t[n] && f.t[n].a === g.id).map(n => boxOf(n, f.t[n]));
+      for (const no of g.nos) {
+        if (f.t[no] && f.t[no].a === g.id) continue;
+        const p = { s: f.t[no]?.s || 'kare', r: f.t[no]?.r || 0, a: g.id };
         const [w, h] = size(p);
-        let spot = null;
-        for (const gap of [1, 0]) {
-          for (let y = gap; y <= ROWS - h && !spot; y += gap ? h + gap : 1)
-            for (let x = gap; x <= COLS - w && !spot; x += gap ? w + gap : 1) {
-              const b = { x: x - gap, y: y - gap, w: w + 2 * gap, h: h + 2 * gap };
-              if (!placed.some(o => overlaps(b, o))) spot = { x, y };
-            }
-          if (spot) break;
-        }
-        spot = spot || { x: 0, y: 0 };
-        f.t[no] = { ...p, ...spot }; placed.push(boxOf(no, f.t[no])); changed = true;
+        f.t[no] = { ...p, ...freeSpot(placed, w, h) }; placed.push(boxOf(no, f.t[no])); changed = true;
       }
     });
     return { f, changed };
@@ -75,33 +80,42 @@ window.Floor = (() => {
   const seatsOf = p => typeOf(p).seats;
 
   /* düzenlerken tam zemin; normalde boş alt kısım kesilir */
-  function rowsOf(f, g, ai) {
+  function rowsOf(f, g) {
     if (editing) return ROWS;
     let bottom = 0;
-    for (let i = 0; i < g.count; i++) { const p = f.t[g.from + i + 1]; if (p) bottom = Math.max(bottom, p.y + size(p)[1]); }
-    f.d.filter(d => (d.a || 0) === ai).forEach(d => bottom = Math.max(bottom, d.y + d.h));
+    g.nos.forEach(no => { const p = f.t[no]; if (p) bottom = Math.max(bottom, p.y + size(p)[1]); });
+    f.d.filter(d => d.a === g.id).forEach(d => bottom = Math.max(bottom, d.y + d.h));
     return Math.min(ROWS, Math.max(4, bottom + 1));
   }
 
-  /* masalar ekranı için plan; info(t) => {cls, label, total, meta, qr} */
+  /* masalar ekranı için plan: üstte alan sekmeleri, altta seçili alanın zemini.
+     groups = [{id, name, nos}], info(t) => {cls, label, total, meta, unpaid, qr} */
+  let lastGroups = [];
   function html(groups, getTable, info) {
+    lastGroups = groups;
     const { f, changed } = layout(groups);
     if (changed && Auth.role !== 'staff') setTimeout(() => persist(f), 0);
-    const multi = groups.length > 1;
-    return `${editing ? `<div class="fp-tools note"><span class="grow">Masaları sürükleyip yerleştirin. Şeklini değiştirmek için masaya dokunun.</span>
-        <button class="btn sm" data-fp="add">+ Etiket</button><button class="btn sm primary" data-fp="done">Bitti</button></div>` : ''}
-      ${groups.map((g, ai) => `<h3 class="area-h">${esc(multi ? g.name : 'Salon')} <span class="muted small">${g.count} masa · ${Array.from({ length: g.count }, (_, i) => seatsOf(f.t[g.from + i + 1])).reduce((a, b) => a + b, 0)} kişilik</span></h3>
-      <div class="fp-wrap"><div class="fp-board ${editing ? 'is-edit' : ''}" data-area="${ai}" style="--cols:${COLS};--rows:${rowsOf(f, g, ai)}">
-        ${f.d.filter(d => (d.a || 0) === ai).map(d => `<div class="fp-item fp-dec" data-dec="${esc(d.id)}" style="--x:${d.x};--y:${d.y};--w:${d.w};--h:${d.h}"><span>${esc(d.label)}</span></div>`).join('')}
-        ${Array.from({ length: g.count }, (_, i) => {
-          const no = g.from + i + 1, p = f.t[no], [w, h] = size(p), t = getTable(no), x = info(t);
-          const tag = editing ? 'div' : 'a';
-          return `<${tag} class="fp-item fp-t ${x.cls} ${Math.min(w, h) === 1 ? 'is-tiny' : ''}" ${editing ? `data-no="${no}" role="button" tabindex="0"` : `href="#masalar-${no}"`} aria-label="Masa ${no}, ${esc(x.label)}"
+    if (!groups.some(g => g.id === area)) area = groups[0].id;
+    const g = groups.find(x => x.id === area), AC = Tables.AC;
+    const seats = g.nos.reduce((a, no) => a + seatsOf(f.t[no]), 0);
+    return `<div class="fp-tabs" role="tablist" aria-label="Alanlar">${groups.map((x, i) => {
+        const open = x.nos.filter(no => info(getTable(no)).unpaid).length;
+        return `<button role="tab" aria-selected="${x.id === area}" data-fp-area="${x.id}"><i class="ar-dot" style="--ac:${AC[i % AC.length]}"></i>${esc(x.name)}<span class="fp-tab-n">${open ? `${open} açık` : `${x.nos.length} masa`}</span></button>`;
+      }).join('')}${editing ? '<button class="fp-tab-add" data-fp="areas">Alanları düzenle</button>' : ''}</div>
+      ${editing ? `<div class="fp-tools note"><span class="grow"><b>${esc(g.name)}</b> düzenleniyor. Masaları sürükleyin; tipini, alanını değiştirmek için masaya dokunun.</span>
+        <button class="btn sm" data-fp="table">+ Masa</button><button class="btn sm" data-fp="add">+ Etiket</button><button class="btn sm primary" data-fp="done">Bitti</button></div>` : ''}
+      <p class="fp-sub muted small">${g.nos.length} masa · ${seats} kişilik</p>
+      <div class="fp-wrap"><div class="fp-board ${editing ? 'is-edit' : ''}" data-area="${g.id}" style="--cols:${COLS};--rows:${rowsOf(f, g)}">
+        ${f.d.filter(d => d.a === g.id).map(d => `<div class="fp-item fp-dec" data-dec="${esc(d.id)}" style="--x:${d.x};--y:${d.y};--w:${d.w};--h:${d.h}"><span>${esc(d.label)}</span></div>`).join('')}
+        ${g.nos.map(no => {
+          const p = f.t[no], [w, h] = size(p), x = info(getTable(no)), tag = editing ? 'div' : 'a', tiny = Math.min(w, h) === 1;
+          return `<${tag} class="fp-item fp-t ${x.cls} ${tiny ? 'is-tiny' : ''}" ${editing ? `data-no="${no}" role="button" tabindex="0"` : `href="#masalar-${no}"`} aria-label="Masa ${no}, ${esc(x.label)}"
               style="--x:${p.x};--y:${p.y};--w:${w};--h:${h}">${art(p)}
-            <span class="fp-in"><b>${no}</b>${x.total ? `<span class="fp-sum money">${x.total}</span>` : ''}${x.meta && Math.min(w, h) > 1 ? `<small>${esc(x.meta)}</small>` : ''}</span>
+            <span class="fp-in"><b>${no}</b>${x.total ? `<span class="fp-sum money">${x.total}</span>` : ''}${x.meta && !tiny ? `<small>${esc(x.meta)}</small>` : ''}</span>
             ${x.qr ? '<i class="fp-qr">QR</i>' : ''}${x.unpaid ? '<i class="fp-dot" title="Hesap alınmadı"></i>' : ''}</${tag}>`;
         }).join('')}
-      </div></div>`).join('')}`;
+        ${!g.nos.length ? `<div class="fp-empty">${editing ? 'Bu alanda masa yok. <b>+ Masa</b> ile ekleyin ya da başka alandaki bir masayı buraya alın.' : 'Bu alanda masa yok.'}</div>` : ''}
+      </div></div>`;
   }
 
   /* ---------- düzenleme ---------- */
@@ -110,11 +124,14 @@ window.Floor = (() => {
     const b = App.sheet(`Masa ${no}`, `
       <div class="fp-types">${Object.entries(TYPES).map(([k, t]) => `<button class="fp-type" aria-pressed="${typeOf(p) === t}" data-s="${k}">
         <span class="fp-type-art">${art({ s: k })}</span><b>${t.label}</b><small>${t.seats} kişilik</small></button>`).join('')}</div>
-      <div class="sheet-foot"><button class="btn" data-rot>Döndür</button><button class="btn primary" data-close>Tamam</button></div>`, { wide: true });
+      ${lastGroups.length > 1 ? `<h3 class="sh-h">Alan</h3><div class="seg ar-seg">${lastGroups.map((g, i) => `<button aria-pressed="${g.id === p.a}" data-area="${g.id}"><i class="ar-dot" style="--ac:${Tables.AC[i % Tables.AC.length]}"></i>${esc(g.name)}</button>`).join('')}</div>` : ''}
+      <div class="sheet-foot">${no === (S().settings.tableCount || 10) ? '<button class="btn danger" data-rm>Masayı kaldır</button>' : ''}<button class="btn" data-rot>Döndür</button><button class="btn primary" data-close>Tamam</button></div>`, { wide: true });
+    b.querySelectorAll('[data-area]').forEach(x => x.onclick = () => { if (x.dataset.area === p.a) return; Tables.setArea(no, x.dataset.area); App.closeSheet(); Store.toast(`Masa ${no} → ${lastGroups.find(g => g.id === x.dataset.area).name}`); });
+    b.querySelector('[data-rm]')?.addEventListener('click', async () => { App.closeSheet(); if (await App.ask(`Masa ${no} kaldırılsın mı?`, 'Bu masanın QR kodu artık çalışmaz.', 'Kaldır', true)) Tables.removeLast(); });
     const apply = np => {
       const g = floor(); const [w, h] = size(np);
       const box = { x: Math.min(np.x, COLS - w), y: Math.min(np.y, ROWS - h), w, h };
-      const hit = Object.entries(g.t).some(([n, o]) => +n !== no && (o.a || 0) === (np.a || 0) && overlaps(box, boxOf(n, o)));
+      const hit = Object.entries(g.t).some(([n, o]) => +n !== no && o.a === np.a && overlaps(box, boxOf(n, o)));
       if (hit) return Store.toast('Yan tarafta başka masa var; önce masayı boş bir yere taşıyın');
       g.t[no] = { ...np, x: box.x, y: box.y }; persist(g); App.closeSheet();
     };
@@ -122,8 +139,8 @@ window.Floor = (() => {
     b.querySelector('[data-rot]').onclick = () => apply({ ...p, r: ((p.r || 0) + 90) % 360 });
   }
 
-  function decSheet(id, area = 0) {
-    const f = floor(), d = id ? f.d.find(x => x.id === id) : { id: 'd' + Date.now().toString(36), a: area, x: 0, y: 0, w: 3, h: 1, label: '' };
+  function decSheet(id) {
+    const f = floor(), d = id ? f.d.find(x => x.id === id) : { id: 'd' + Date.now().toString(36), a: area, x: 0, y: 0, w: 3, h: 1, label: '', isNew: true };
     if (!d) return;
     const b = App.sheet(id ? 'Etiket' : 'Etiket ekle', `
       <div class="pchips">${LABELS.map(l => `<button class="btn sm" data-l="${l}">${l}</button>`).join('')}</div>
@@ -138,7 +155,13 @@ window.Floor = (() => {
       const label = L.value.trim(); if (!label) return Store.toast('Bir yazı girin');
       const w = Math.max(1, Math.min(COLS, Math.round(+b.querySelector('#fd-w').value || 1)));
       const h = Math.max(1, Math.min(ROWS, Math.round(+b.querySelector('#fd-h').value || 1)));
-      const nd = { ...d, label, w, h, x: Math.min(d.x, COLS - w), y: Math.min(d.y, ROWS - h) };
+      let { x, y } = d;
+      if (d.isNew) {   // yeni etiket: alandaki masaların ve etiketlerin üstüne binmeyen ilk yer
+        const g = lastGroups.find(k => k.id === d.a), placed = [...(g ? g.nos.filter(no => f.t[no]).map(no => boxOf(no, f.t[no])) : []), ...f.d.filter(k => k.a === d.a)];
+        ({ x, y } = freeSpot(placed, w, h));
+      }
+      const { isNew, ...base } = d;
+      const nd = { ...base, label, w, h, x: Math.min(x, COLS - w), y: Math.min(y, ROWS - h) };
       const g = floor(); const i = g.d.findIndex(x => x.id === d.id);
       if (i >= 0) g.d[i] = nd; else g.d.push(nd);
       persist(g); App.closeSheet();
@@ -146,20 +169,16 @@ window.Floor = (() => {
     b.querySelector('[data-del]')?.addEventListener('click', () => { const g = floor(); g.d = g.d.filter(x => x.id !== d.id); persist(g); App.closeSheet(); });
   }
 
-  function addSheet(el) {
-    const boards = [...el.querySelectorAll('.fp-board')];
-    if (boards.length < 2) return decSheet(null, 0);
-    const names = [...el.querySelectorAll('.area-h')].map(h => h.firstChild.textContent.trim());
-    const b = App.sheet('Hangi alana?', `<div class="pick">${names.map((n, i) => `<button class="btn big" data-a="${i}">${esc(n)}</button>`).join('')}</div>`);
-    b.querySelectorAll('[data-a]').forEach(x => x.onclick = () => decSheet(null, +x.dataset.a));
-  }
-
   function bind(el) {
     el.querySelectorAll('[data-fp]').forEach(x => x.onclick = e => {
       e.stopPropagation();
-      if (x.dataset.fp === 'done') { editing = false; App.render(true); }
-      else if (x.dataset.fp === 'add') addSheet(el);
+      const k = x.dataset.fp;
+      if (k === 'done') { editing = false; App.render(true); }
+      else if (k === 'add') decSheet(null);
+      else if (k === 'table') Tables.addTable(area);
+      else if (k === 'areas') Tables.editAreas();
     });
+    el.querySelectorAll('[data-fp-area]').forEach(x => x.onclick = e => { e.stopPropagation(); setArea(x.dataset.fpArea); App.render(true); });
     if (!editing) return;
     el.querySelectorAll('.fp-board .fp-item').forEach(it => {
       it.onpointerdown = e => {

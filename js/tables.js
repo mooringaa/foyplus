@@ -279,22 +279,53 @@
     b.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { addItem(no, p, opts[+x.dataset.i].name); App.closeSheet(); });
   }
 
+  /* Masa ayarları: alan adları, toplam masa ve masaların hangi alanda olduğu */
   function settings() {
-    const areas = (S.settings.areas || []).length ? S.settings.areas.map(a => ({ ...a })) : [{ name: 'Masalar', count: S.settings.tableCount || 10 }];
-    const b = App.sheet('Masa ayarları', `
-      ${areas.map((a, i) => `<div class="row" data-a="${i}">
-        <label class="f" style="flex:2 1 160px"><span>Alan adı</span><input class="a-name" maxlength="30" value="${esc(a.name)}"></label>
-        <label class="f"><span>Masa sayısı</span><input class="a-count" type="number" min="0" max="200" inputmode="numeric" value="${a.count}"></label></div>`).join('')}
-      <p class="small muted" style="margin:0">Masalar sırayla numaralanır. Açık hesabı olan bir masayı kaldırmadan önce hesabını alın.</p>
-      <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="tc-save">Kaydet</button></div>`);
-    b.querySelector('#tc-save').onclick = () => {
-      const next = [...b.querySelectorAll('[data-a]')].map(r => ({ name: r.querySelector('.a-name').value.trim() || 'Masalar', count: Math.max(0, Math.min(200, Math.round(+r.querySelector('.a-count').value || 0))) }));
-      const n = next.reduce((s, a) => s + a.count, 0);
-      if (n < 1) return toast('En az 1 masa olmalı');
-      const busyOver = [...S.tables.values()].filter(t => t.no > n && countOf(t));
-      if (busyOver.length) return toast(`Masa ${busyOver.map(t => t.no).join(', ')} açık; önce hesabını alın`);
-      save('settings', { ...S.settings, id: 'main', tableCount: n, areas: next }); App.closeSheet(); toast(`${n} masa`);
+    let list = areaList().map(a => ({ ...a })), map = areaMap(), n = S.settings.tableCount || 10, cur = list[0].id;
+    const color = id => AC[Math.max(0, list.findIndex(a => a.id === id)) % AC.length];
+    const cnt = id => Object.values(map).filter(v => v === id).length;
+    const b = App.sheet('Masa ayarları', '', { wide: true });
+    const draw = () => {
+      b.innerHTML = `
+        <h3 class="sh-h">Alanlar</h3>
+        <div class="ar-rows">${list.map(a => `<div class="ar-row" data-id="${a.id}"><i class="ar-dot" style="--ac:${color(a.id)}"></i>
+          <input class="a-name" maxlength="30" value="${esc(a.name)}" aria-label="Alan adı"><span class="muted small">${cnt(a.id)} masa</span>
+          ${list.length > 1 ? `<button class="btn sm ghost" data-del="${a.id}" aria-label="${esc(a.name)} alanını sil">Sil</button>` : ''}</div>`).join('')}</div>
+        <button class="btn sm" data-add-area>+ Alan ekle</button>
+        <label class="f" style="max-width:220px;margin-top:14px"><span>Toplam masa</span><input id="tc-n" type="number" min="1" max="200" inputmode="numeric" value="${n}"></label>
+        ${list.length > 1 ? `<h3 class="sh-h">Masalar hangi alanda?</h3>
+        <p class="small muted" style="margin:0 0 8px">Bir alan seçin, sonra o alana almak istediğiniz masalara dokunun.</p>
+        <div class="seg ar-seg">${list.map(a => `<button aria-pressed="${a.id === cur}" data-cur="${a.id}"><i class="ar-dot" style="--ac:${color(a.id)}"></i>${esc(a.name)}</button>`).join('')}</div>
+        <div class="ar-nos">${Array.from({ length: n }, (_, i) => i + 1).map(no => `<button class="ar-no" data-no="${no}" aria-pressed="${map[no] === cur}" style="--ac:${color(map[no])}" title="${esc(list.find(a => a.id === map[no])?.name || '')}">${no}</button>`).join('')}</div>` : ''}
+        <p class="small muted" style="margin:10px 0 0">Masa numaraları değişmez; basılı QR kodları çalışmaya devam eder. Masa sayısı azalırsa en büyük numaralar kaldırılır.</p>
+        <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="tc-save">Kaydet</button></div>`;
+      b.querySelectorAll('.a-name').forEach(x => x.oninput = () => { list.find(a => a.id === x.closest('[data-id]').dataset.id).name = x.value; });
+      b.querySelector('[data-add-area]').onclick = () => { const id = 'a' + Date.now().toString(36); list.push({ id, name: `Alan ${list.length + 1}` }); cur = id; draw(); b.querySelector(`[data-id="${id}"] .a-name`)?.select(); };
+      b.querySelectorAll('[data-del]').forEach(x => x.onclick = () => {
+        const id = x.dataset.del, to = list.find(a => a.id !== id).id;
+        Object.keys(map).forEach(no => { if (map[no] === id) map[no] = to; });
+        list = list.filter(a => a.id !== id); if (cur === id) cur = list[0].id; draw();
+      });
+      b.querySelectorAll('[data-cur]').forEach(x => x.onclick = () => { cur = x.dataset.cur; draw(); });
+      b.querySelectorAll('.ar-no').forEach(x => x.onclick = () => { map[x.dataset.no] = cur; draw(); });
+      b.querySelector('#tc-n').onchange = e => {
+        const v = Math.max(1, Math.min(200, Math.round(+e.target.value || 1)));
+        const busy = [...S.tables.values()].filter(t => t.no > v && t.no <= n && countOf(t));
+        if (busy.length) { toast(`Masa ${busy.map(t => t.no).join(', ')} açık; önce hesabını alın`); draw(); return; }
+        for (let no = n + 1; no <= v; no++) map[no] = cur;
+        for (let no = v + 1; no <= n; no++) delete map[no];
+        n = v; draw();
+      };
+      b.querySelector('#tc-save').onclick = () => {
+        list.forEach(a => a.name = a.name.trim() || 'Masalar');
+        const busyOver = [...S.tables.values()].filter(t => t.no > n && countOf(t));
+        if (busyOver.length) return toast(`Masa ${busyOver.map(t => t.no).join(', ')} açık; önce hesabını alın`);
+        const fl = S.settings.floor, moved = fl ? Object.keys(fl.t || {}).filter(no => fl.t[no].a && fl.t[no].a !== map[no]) : [];
+        const extra = moved.length ? { floor: { ...fl, t: Object.fromEntries(Object.entries(fl.t).filter(([no]) => !moved.includes(no))) } } : {};
+        saveAreas(list, map, n, extra); App.closeSheet(); toast(`${n} masa, ${list.length} alan`);
+      };
     };
+    draw();
   }
 
   /* ---------- görünümler ---------- */
@@ -331,8 +362,8 @@
       ${lowStrip()}
       ${qrStrip()}
       <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>
-      ${plan ? Floor.html(groups(), getTable, planInfo) : groups().map(g => `${g.name ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.count} masa</span></h3>` : ''}
-      <div class="tgrid">${tables.slice(g.from, g.from + g.count).map(card).join('')}</div>`).join('')}`;
+      ${plan ? Floor.html(groups(), getTable, planInfo) : (gs => gs.filter(g => g.nos.length).map(g => `${gs.length > 1 ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.nos.length} masa</span></h3>` : ''}
+      <div class="tgrid">${g.nos.map(no => card(getTable(no))).join('')}</div>`).join(''))(groups())}`;
     if (plan) Floor.bind(el);
   }
   /* kat planındaki masanın üstünde yazanlar */
@@ -341,13 +372,42 @@
     return { cls: STATE[st].cls, label: has ? 'dolu, ' + tl(totalOf(t)) : STATE[st].label, total: has ? tl(totalOf(t)) : '',
       meta: has ? since(t.openedAt) : st === 'paid' ? 'Hesap alındı' : '', unpaid: !!has, qr: !!window.Online?.pendingTable(t.no) };
   }
-  /* masa alanları (İç mekân, Bahçe…): masalar sırayla numaralanır, alanlar ardışık aralıklardır */
-  function groups() {
-    const n = S.settings.tableCount || 10, areas = (S.settings.areas || []).filter(a => a.count > 0);
-    if (areas.length < 2) return [{ name: '', from: 0, count: n }];
-    let from = 0; const out = areas.map(a => { const g = { name: a.name, from, count: a.count }; from += a.count; return g; });
-    if (from < n) out.push({ name: 'Diğer', from, count: n - from });
+  /* ---------- masa alanları (İç salon, Bahçe 1…) ----------
+     Her alanın sabit kimliği var; her masanın alanı settings.tableArea'da ayrı tutulur.
+     Eski kayıtlarda alanlar numara aralığıydı (ilk 6 masa içeride…); onlar ilk okumada aynen bu düzene çevrilir. */
+  const AC = ['#e0a458', '#8fb07a', '#7fa3b8', '#d9896c', '#c99bb5', '#9c8ac4', '#b9a26a', '#6fb3a6'];
+  function areaList() {
+    const raw = S.settings.areas || [];
+    return raw.length ? raw.map((a, i) => ({ id: a.id || 'a' + i, name: a.name || 'Masalar' })) : [{ id: 'a0', name: 'Salon' }];
+  }
+  function areaMap() {
+    const n = S.settings.tableCount || 10, list = areaList(), ids = new Set(list.map(a => a.id)), m = S.settings.tableArea || {}, out = {};
+    let from = 0; const ranges = (S.settings.areas || []).map((a, i) => { const r = [from, from + (a.count | 0), list[i].id]; from += a.count | 0; return r; });
+    for (let no = 1; no <= n; no++) out[no] = ids.has(m[no]) ? m[no] : (ranges.find(r => no > r[0] && no <= r[1])?.[2] || list[list.length - 1].id);
     return out;
+  }
+  const areaNameOf = no => { const l = areaList(); return l.length > 1 ? l.find(a => a.id === areaMap()[no])?.name || '' : ''; };
+  function groups() {
+    const m = areaMap();
+    return areaList().map(a => ({ id: a.id, name: a.name, nos: Object.keys(m).filter(no => m[no] === a.id).map(Number) }));
+  }
+  function saveAreas(list, map, n, extra = {}) {
+    const clean = {}; for (let no = 1; no <= n; no++) clean[no] = map[no] || list[0].id;
+    const areas = list.map(a => ({ id: a.id, name: a.name, count: Object.values(clean).filter(v => v === a.id).length }));
+    save('settings', { ...S.settings, id: 'main', tableCount: n, areas, tableArea: clean, ...extra });
+  }
+  const floorWithout = no => { const f = S.settings.floor; if (!f) return {}; const t = { ...(f.t || {}) }; delete t[no]; return { floor: { ...f, t } }; };
+  /* masayı başka alana al (plandaki yeri sıfırlanır, yeni alanda boş bir yere konur) */
+  function setArea(no, id) { const m = areaMap(); m[no] = id; saveAreas(areaList(), m, S.settings.tableCount || 10, floorWithout(no)); }
+  function addTable(id) {
+    const n = (S.settings.tableCount || 10) + 1; if (n > 200) return toast('En fazla 200 masa');
+    const m = areaMap(); m[n] = id; saveAreas(areaList(), m, n, floorWithout(n)); toast(`Masa ${n} eklendi`); return n;
+  }
+  function removeLast() {
+    const n = S.settings.tableCount || 10;
+    if (n <= 1) return toast('En az 1 masa olmalı');
+    if (countOf(getTable(n))) return toast(`Masa ${n} açık; önce hesabını alın`);
+    const m = areaMap(); delete m[n]; saveAreas(areaList(), m, n - 1, floorWithout(n)); toast(`Masa ${n} kaldırıldı`);
   }
   /* üstten görünüm masa çizimi: kare masa + 4 sandalye; iç sağ alt köşede durum ışığı */
   const tableArt = busy => `<div class="tc-art" aria-hidden="true"><svg viewBox="0 0 100 100">
@@ -380,7 +440,7 @@
         <div class="tprod">
           <div class="view-head">
             <a class="icon-btn" href="#masalar" aria-label="Masalara dön">←</a>
-            <div class="grow"><h1>Masa ${no}</h1><p>${STATE[st].label}${has ? ' · ' + since(t.openedAt) : ''}</p></div>
+            <div class="grow"><h1>Masa ${no}</h1><p>${areaNameOf(no) ? esc(areaNameOf(no)) + ' · ' : ''}${STATE[st].label}${has ? ' · ' + since(t.openedAt) : ''}</p></div>
           </div>
           ${list.length ? `<div class="chips"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}"><i class="cdot" style="--cc:${ccOf(c)}"></i>${esc(c)}</button>`).join('')}
             <button class="out-toggle" aria-pressed="${outMode}" data-act="outmode" title="Ürünlere dokunarak tükendi işaretleyin">${outMode ? '✓ Bitti' : 'Tükendi işaretle'}</button></div>
@@ -462,5 +522,5 @@
       if (no && no <= (S.settings.tableCount || 10) + 20) renderTable(el, no); else renderGrid(el);
     },
   });
-  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings, addLines };
+  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings, addLines, groups, setArea, addTable, removeLast, AC };
 })();
