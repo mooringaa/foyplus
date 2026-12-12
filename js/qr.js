@@ -27,15 +27,23 @@
     if (!bid || !sb) return fail('Bu QR kod geçersiz.', 'Lütfen garsona sorun.');
     if (key) { try { const r = await sb.rpc('loyalty_card', { p_business: bid, p_key: key }); card = r.data || null; } catch { } }
     const { data, error } = await sb.rpc('public_menu', { p_business: bid });
-    if ((error || !data) && card) { menu = { name: card.biz, products: [], tables: 0 }; $('#q-name').textContent = card.biz; document.title = `${card.biz} · Kartım`; $('#q-main').innerHTML = cardHtml(); return; }
+    if ((error || !data) && card) { brand(card.logo); menu = { name: card.biz, products: [], tables: 0 }; $('#q-name').textContent = card.biz; document.title = `${card.biz} · Kartım`; $('#q-main').innerHTML = cardHtml(); return; }
     if (error) return fail('Menü şu an açılamadı.', 'İnternet bağlantınızı kontrol edip sayfayı yenileyin.');
     if (!data) return fail('Menü kapalı.', 'Lütfen garsondan menü isteyin.');
     menu = data;
+    brand(menu.logo);
     document.title = `${menu.name} · Menü`;
     $('#q-name').textContent = menu.name;
     $('#q-table').textContent = table ? `Masa ${table}` : '';
     render();
   }
+  /* logo üst bantta (yalnızca https adresleri; demo modunda data: da olur) */
+  const okUrl = u => /^(https:|data:image\/)/.test(String(u || ''));
+  function brand(logo) {
+    if (!okUrl(logo) || document.querySelector('.q-logo')) return;
+    document.querySelector('.q-brand')?.insertAdjacentHTML('afterbegin', `<img class="q-logo" src="${esc(logo)}" alt="">`);
+  }
+  const ic = c => window.Art ? window.Art.catIcon(c) : '';
   function fail(h, p) { $('#q-main').innerHTML = `<div class="q-empty"><h2>${esc(h)}</h2><p>${esc(p)}</p></div>`; }
 
   const listOf = (p, v) => (+p.price || 0) + (+(p.variants || []).find(x => x.name === v)?.priceDelta || 0);
@@ -54,13 +62,15 @@
     const cats = [...new Set(menu.products.map(p => p.cat))];
     const groups = cats.filter(c => !cat || c === cat).map(c => ({ c, ps: menu.products.filter(p => p.cat === c) }));
     $('#q-main').innerHTML = `
+      ${okUrl(menu.cover) ? `<div class="q-cover"><img src="${esc(menu.cover)}" alt="${esc(menu.name)}"></div>` : ''}
       ${cardHtml()}
       ${menu.welcome ? `<p class="q-welcome">${esc(menu.welcome)}</p>` : ''}
       ${(() => { const r = menu.products.map(happy).find(Boolean); return r ? `<p class="q-happy"><b>${esc(r.name || 'Happy hour')}</b> · ${r.cats?.length ? esc(r.cats.join(', ')) : 'tüm menüde'} %${esc(r.pct)} indirim · ${esc(r.to)}'a kadar</p>` : ''; })()}
       ${!canOrder() && menu.order && !table ? '<p class="q-info">Sipariş vermek için masanızdaki QR kodu okutun.</p>' : ''}
-      ${cats.length > 1 ? `<nav class="q-cats"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</nav>` : ''}
-      ${groups.map(g => `<section class="q-grp"><h2>${esc(g.c)}</h2>
-        ${g.ps.map(p => { const hp = happy(p); return `<article class="q-item ${p.out ? 'out' : ''}">
+      ${cats.length > 1 ? `<nav class="q-cats"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}">${ic(c)}${esc(c)}</button>`).join('')}</nav>` : ''}
+      ${groups.map(g => `<section class="q-grp"><h2><span class="q-gic">${ic(g.c)}</span>${esc(g.c)}</h2>
+        ${g.ps.map(p => { const hp = happy(p); return `<article class="q-item ${p.out ? 'out' : ''} ${okUrl(p.img) ? 'has-img' : ''}">
+          ${okUrl(p.img) ? `<img class="q-img" src="${esc(p.img)}" alt="" loading="lazy">` : ''}
           <div class="q-info-col"><b>${esc(p.name)}</b>${p.desc ? `<small>${esc(p.desc)}</small>` : ''}
             ${p.variants.length ? `<div class="q-vars">${p.variants.map(v => `<span>${esc(v.name)}${v.priceDelta ? ` ${v.priceDelta > 0 ? '+' : ''}${tl(v.priceDelta)}` : ''}</span>`).join('')}</div>` : ''}</div>
           <div class="q-right">${p.out ? '<span class="q-out">Tükendi</span>' : `<span class="q-price">${hp ? `<s>${tl(p.price)}</s> ` : ''}${tl(priceOf(p, ''))}</span>`}
@@ -77,6 +87,7 @@
     const have = card.stamps, need = card.need, ready = have >= need, left = Math.max(0, need - have);
     const dots = Array.from({ length: need }, (_, i) => `<i class="${i < Math.min(have, need) ? 'on' : ''}">${i === need - 1 ? '🎁' : ''}</i>`).join('');
     return `<section class="q-card">
+      ${okUrl(card.logo) ? `<img class="q-card-logo" src="${esc(card.logo)}" alt="">` : ''}
       <div class="q-card-h"><span>Sadakat kartı</span><b>${esc(card.name ? 'Merhaba ' + card.name : card.biz)}</b></div>
       <div class="q-dots">${dots}</div>
       <p class="q-card-msg">${ready ? '🎉 <b>Ödülün hazır!</b> Kasada telefon numaranı söyle, 1 ürün bizden.' : `<b>${have}/${need}</b> damga · ${left} ${card.cats?.length ? card.cats.join('/').toLocaleLowerCase('tr') : 'ürün'} sonra 1'i bedava`}</p>

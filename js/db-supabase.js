@@ -97,5 +97,17 @@ window.SupaDB = (sb, bid) => {
     return data;
   }
 
-  return { doc, collection: t => query(t), rpc, businessId: bid };
+  /* fotoğraf yükle: media/<işletme>/<yol>; herkese açık adresi döner */
+  async function upload(path, blob) {
+    const key = `${bid}/${path}`;
+    const { error } = await sb.storage.from('media').upload(key, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
+    if (error) fail(error, 'upload');
+    return sb.storage.from('media').getPublicUrl(key).data.publicUrl;
+  }
+  async function removeFile(url) {
+    const m = String(url || '').match(/\/media\/(.+)$/); if (!m || !m[1].startsWith(bid + '/')) return;
+    try { await sb.storage.from('media').remove([decodeURIComponent(m[1])]); } catch (e) { console.warn(e); }
+  }
+
+  return { doc, collection: t => query(t), rpc, upload, removeFile, businessId: bid };
 };

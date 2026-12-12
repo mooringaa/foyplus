@@ -20,18 +20,30 @@ window.WaReport = (() => {
   const C = { esp: '#5b3a26', crema: '#e0a458', ink: '#3b2618', muted: '#7d6656', line: '#e6d8c6', panel: '#f3e9dd', ok: '#5e8c4a', bad: '#c2484e', blue: '#6f8fa6' };
   const F = (w, s) => `${w} ${s}px ${w >= 600 ? '"Bricolage Grotesque", ' : ''}"Figtree", system-ui, -apple-system, "Segoe UI", sans-serif`;
 
+  /* logo (izin verilmeyen ya da açılmayan adreste raporu bozmamak için null döner) */
+  const loadImg = url => !url ? Promise.resolve(null) : new Promise(res => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => res(im); im.onerror = () => res(null); im.src = url; setTimeout(() => res(null), 5000);
+  });
   async function draw(rec, sm) {
     try { await document.fonts?.ready; } catch { }
     const pages = []; let cv, x, y;
     const biz = Auth.business?.name || 'FöyPlus';
+    const logo = await loadImg(Store.S.settings.brand?.logo);
     const page = () => {
       cv = document.createElement('canvas'); cv.width = W; cv.height = H; x = cv.getContext('2d'); pages.push(cv);
       x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
       if (pages.length === 1) {
         x.fillStyle = C.esp; x.fillRect(0, 0, W, 210);
         x.fillStyle = C.crema; x.fillRect(0, 210, W, 8);
-        x.fillStyle = '#fff'; x.font = F(600, 50); x.fillText(biz, M, 100);
-        x.font = F(400, 30); x.fillStyle = '#e9ddd2'; x.fillText('Gün sonu raporu', M, 150);
+        let tx = M;
+        if (logo) {   // beyaz zemin üstünde logo, oranı korunarak
+          const s = 120, r = Math.min((s - 16) / logo.width, (s - 16) / logo.height), w = logo.width * r, h = logo.height * r;
+          x.fillStyle = '#fff'; roundRect(x, M, 45, s, s, 22); x.fill();
+          x.drawImage(logo, M + (s - w) / 2, 45 + (s - h) / 2, w, h); tx = M + s + 32;
+        }
+        x.fillStyle = '#fff'; x.font = F(600, 50); x.fillText(biz, tx, 100);
+        x.font = F(400, 30); x.fillStyle = '#e9ddd2'; x.fillText('Gün sonu raporu', tx, 150);
         x.textAlign = 'right'; x.font = F(500, 28); x.fillStyle = '#fff';
         x.fillText(day(rec.openedAt), W - M, 100);
         x.font = F(400, 26); x.fillStyle = '#e9ddd2';

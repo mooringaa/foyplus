@@ -53,6 +53,10 @@
           </div>
           ${isOwner() ? '<div class="set-actions"><button class="btn primary" type="submit">Kaydet</button></div>' : ''}
         </form>
+        ${isOwner() && window.Media ? `<div class="brand-media">
+          ${Media.field('b-logo', S.settings.brand?.logo, { label: 'Logo', hint: 'Üst bantta, QR menüde, müşteri kartında ve gün sonu raporunda görünür. Şeffaf PNG en iyisi.', kind: 'logo' })}
+          ${Media.field('b-cover', S.settings.brand?.cover, { label: 'Kapak fotoğrafı', hint: 'QR menünün en üstünde görünür. Kafenin içinden ya da vitrinden yatay bir fotoğraf seçin.', kind: 'kapak' })}
+        </div>` : ''}
       </section>
 
       <section class="set" id="s-masalar">
@@ -174,6 +178,15 @@
     el.querySelectorAll('.set-nav a').forEach(a => a.onclick = e => { e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
     window.Rules?.bindSettings(el);
+    const setBrand = (k, url) => {
+      const old = S.settings.brand?.[k];
+      Store.save('settings', { ...S.settings, id: 'main', brand: { ...(S.settings.brand || {}), [k]: url || null } });
+      if (old && old !== url) window.Media?.forget(old);
+      if (!url) toast(k === 'logo' ? 'Logo kaldırıldı' : 'Kapak fotoğrafı kaldırıldı');
+      App.render(true);
+    };
+    window.Media?.bindField(el, 'b-logo', 'logo', url => setBrand('logo', url));
+    window.Media?.bindField(el, 'b-cover', 'kapak', url => setBrand('cover', url));
     window.WaReport?.bindSettings(el);
     window.Review?.bindSettings(el);
     window.Loyalty?.bindSettings(el);

@@ -123,7 +123,7 @@ window.DemoSupabase = () => {
       const c = T('customers').find(r => r.business_id === args.p_business && r.data.key && r.data.key === args.p_key)?.data;
       if (!c || !s.loyalty?.enabled || String(args.p_key || '').length < 16) return { data: null, error: null };
       const b = T('businesses').find(x => x.id === args.p_business);
-      return { data: { biz: b?.name || '', name: String(c.name || '').split(' ')[0], stamps: +c.stamps || 0, need: s.loyalty.need || 9, rewards: +c.rewards || 0, visits: +c.visits || 0,
+      return { data: { biz: b?.name || '', logo: s.brand?.logo || null, name: String(c.name || '').split(' ')[0], stamps: +c.stamps || 0, need: s.loyalty.need || 9, rewards: +c.rewards || 0, visits: +c.visits || 0,
         cats: s.loyalty.cats || [], refs: T('customers').filter(r => r.data.referredBy === c.id && r.data.refDone).length,
         ref: s.loyalty.ref?.enabled ? c.ref : null, inviter: s.loyalty.ref?.inviter ?? 2, invitee: s.loyalty.ref?.invitee ?? 1 }, error: null };
     }
@@ -139,8 +139,8 @@ window.DemoSupabase = () => {
       if (name === 'public_menu') {
         if (!s.qr?.menu) return { data: null, error: null };
         const b = T('businesses').find(x => x.id === args.p_business);
-        return { data: { name: b?.name || '', order: !!s.qr.order, tables: s.tableCount || 0, welcome: s.qr.welcome || '', happy: s.happy || [], review: s.review?.menu !== false && s.review?.url ? s.review.url : null,
-          products: prods.map(p => ({ id: p.id, name: p.name, cat: p.cat || 'Diğer', price: +p.price || 0, desc: p.desc || '', out: out(p), variants: (p.variants || []).map(v => ({ name: v.name, priceDelta: +v.priceDelta || 0 })) }))
+        return { data: { name: b?.name || '', order: !!s.qr.order, tables: s.tableCount || 0, welcome: s.qr.welcome || '', happy: s.happy || [], review: s.review?.menu !== false && s.review?.url ? s.review.url : null, logo: s.brand?.logo || null, cover: s.brand?.cover || null,
+          products: prods.map(p => ({ id: p.id, name: p.name, cat: p.cat || 'Diğer', price: +p.price || 0, desc: p.desc || '', img: p.img || null, out: out(p), variants: (p.variants || []).map(v => ({ name: v.name, priceDelta: +v.priceDelta || 0 })) }))
             .sort((a, b) => a.cat.localeCompare(b.cat, 'tr') || a.name.localeCompare(b.name, 'tr')) }, error: null };
       }
       if (!s.qr?.order) return { data: null, error: { message: 'QR sipariş kapalı', code: '42501' } };
@@ -223,6 +223,15 @@ window.DemoSupabase = () => {
     demo: true, auth, from, rpc,
     channel() { const c = { h: [], on(_t, o, cb) { c.h.push({ o, cb }); return c; }, subscribe(s) { chans.add(c); setTimeout(() => s?.('SUBSCRIBED'), 0); return c; } }; return c; },
     removeChannel(c) { chans.delete(c); },
+    /* fotoğraflar: prototipte tarayıcıda data: adresi olarak tutulur */
+    storage: { from: () => ({
+      async upload(key, blob) {
+        const url = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+        (load().files ||= {})[key] = url; persist(); return { data: { path: key }, error: null };
+      },
+      getPublicUrl(key) { return { data: { publicUrl: (load().files || {})[key] || '' } }; },
+      async remove() { return { data: [], error: null }; },
+    }) },
     functions: { async invoke() { return { data: null, error: Object.assign(new Error('Prototip modunda fiş okuma yok'), { context: { status: 404 } }) }; } },
     reset() { mem = { users: [], session: null, t: {} }; persist(); location.reload(); },
   };

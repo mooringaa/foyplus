@@ -89,3 +89,20 @@ h2,h3,.q-brand b,.q-price,.q-total b,.q-card-h b,.q-ref b{font-family:"Bricolage
 .q-add{background:var(--esp);color:#fff8ef}
 .q-cats button[aria-pressed=true]{background:var(--esp);border-color:var(--esp)}
 .q-card{background:linear-gradient(135deg,#6b4630,#8a5e40)}
+
+/* fotoğraflar ve simgeler */
+.q-brand{align-items:center}
+.q-logo{width:36px;height:36px;object-fit:contain;border-radius:10px;background:#fff;padding:3px;flex:none}
+.q-brand b{margin-inline-end:auto}
+.q-cover{margin:-12px -16px 14px;aspect-ratio:2/1;max-height:300px;overflow:hidden;background:var(--panel)}
+.q-cover img{width:100%;height:100%;object-fit:cover;display:block}
+@media (min-width:760px){.q-cover{margin:14px 0;border-radius:18px}}
+.q-cats button{display:inline-flex;align-items:center;gap:6px}
+.q-cats .ic{width:18px;height:18px;flex:none}
+.q-grp h2{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:18px;color:var(--ink);margin:18px 0 6px}
+.q-gic{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--panel);color:var(--esp)}
+.q-gic .ic{width:20px;height:20px}
+.q-img{width:84px;height:84px;border-radius:14px;object-fit:cover;flex:none;background:var(--panel)}
+.q-item.out .q-img{filter:grayscale(1);opacity:.6}
+@media (min-width:560px){.q-img{width:96px;height:96px}}
+.q-card-logo{width:44px;height:44px;object-fit:contain;border-radius:12px;background:#fff;padding:4px;float:right;margin-left:10px}

@@ -37,7 +37,7 @@ window.App = (() => {
     ORDER.forEach(n => $('#v-' + n).hidden = n !== current);
     const v = views[current], el = $('#v-' + current);
     if (!v) { el.innerHTML = '<div class="empty">Bu bölüm henüz hazır değil.</div>'; return; }
-    if (force || v.live) v.render(el);
+    if (force || v.live) { v.render(el); window.Art?.decorate(el, current); }
   }
 
   /* ---------- alt sayfa (mobilde alttan açılan, masaüstünde ortada pencere) ---------- */
@@ -84,6 +84,7 @@ window.App = (() => {
 
   let wasReady = false;
   on(() => {
+    window.Media?.applyBrand();
     if (S.status === 'ready' && !wasReady) { wasReady = true; views[current]?.enter?.(); render(true); }
     else render(false);
   });

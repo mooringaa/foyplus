@@ -20,12 +20,12 @@
       </div>
       ${window.Pricing?.noteHtml() || ''}
       ${list.length ? Object.entries(groups).map(([g, ps]) => `
-        <h3 class="grp">${esc(g)}</h3>
+        <h3 class="grp"><span class="grp-ic">${window.Art?.catIcon(g) || ''}</span>${esc(g)}</h3>
         <table class="stack menu-t"><thead><tr><th>Ürün</th><th class="r">Fiyat</th><th class="r cost">Maliyet</th><th class="r cost">Kâr</th><th class="r cost">Marj</th><th></th></tr></thead><tbody>
         ${ps.map(p => {
           const c = costOf(p), pr = +p.price || 0, noRec = !(p.recipe || []).length;
           return `<tr data-edit="${esc(p.id)}">
-            <td><b>${esc(p.name)}</b>${Store.isOut(p) ? ' <span class="badge low">Tükendi</span>' : ''}${(p.variants || []).length ? `<div class="small muted">${p.variants.map(v => esc(v.name) + ' ' + (v.priceDelta ? (v.priceDelta > 0 ? '+' : '') + tl(v.priceDelta) : '')).join(' · ')}</div>` : ''}</td>
+            <td><div class="m-prod">${p.img ? `<img class="m-thumb" src="${esc(p.img)}" alt="" loading="lazy">` : `<span class="m-thumb none" aria-hidden="true">${window.Art?.catIcon(p.cat) || ''}</span>`}<div><b>${esc(p.name)}</b>${Store.isOut(p) ? ' <span class="badge low">Tükendi</span>' : ''}${(p.variants || []).length ? `<div class="small muted">${p.variants.map(v => esc(v.name) + ' ' + (v.priceDelta ? (v.priceDelta > 0 ? '+' : '') + tl(v.priceDelta) : '')).join(' · ')}</div>` : ''}</div></div></td>
             <td class="r money">${tl(pr)}</td>
             <td class="r money cost">${noRec ? '<span class="muted">reçete yok</span>' : tl(c)}</td>
             <td class="r money cost">${noRec ? '' : tl(pr - c)}</td>
@@ -57,7 +57,7 @@
 
     const toProduct = () => ({
       id: d.id, name: d.name.trim(), cat: d.cat.trim(), price: n(d.price), sort: d.sort ?? 0,
-      ...(String(d.desc || '').trim() ? { desc: String(d.desc).trim().slice(0, 140) } : {}), ...(d.qrHidden ? { qrHidden: true } : {}), ...(d.soldOut ? { soldOut: true } : {}),
+      ...(String(d.desc || '').trim() ? { desc: String(d.desc).trim().slice(0, 140) } : {}), ...(d.img ? { img: d.img } : {}), ...(d.qrHidden ? { qrHidden: true } : {}), ...(d.soldOut ? { soldOut: true } : {}),
       recipe: d.recipe.filter(r => r.ing && n(r.qty) > 0).map(r => ({ ing: r.ing, qty: n(r.qty) })),
       variants: d.variants.filter(v => v.name.trim()).map(v => ({
         name: v.name.trim(), priceDelta: n(v.priceDelta),
@@ -94,6 +94,7 @@
           <label class="f"><span>Kategori</span><input id="p-cat" list="cats" value="${esc(d.cat)}" placeholder="ör. Sıcak kahveler"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
           <label class="f"><span>Satış fiyatı (₺)</span><input id="p-price" type="number" inputmode="decimal" min="0" step="any" value="${esc(d.price)}"></label>
         </div>
+        ${window.Media ? Media.field('p-img', d.img, { label: 'Ürün fotoğrafı', hint: 'QR menüde büyük, adisyon ekranında küçük görünür. Kare kırpılır.', kind: 'urun' }) : ''}
         <div class="row">
           <label class="f" style="flex:3 1 260px"><span>Açıklama <small class="muted">(QR menüde görünür, isteğe bağlı)</small></span><input id="p-desc" maxlength="140" value="${esc(d.desc || '')}" placeholder="ör. Çift shot espresso, buharlanmış süt"></label>
           <label class="chk" style="align-self:end;padding-bottom:10px"><input type="checkbox" id="p-qrh" ${d.qrHidden ? 'checked' : ''}> <span>QR menüde gizle</span></label>
@@ -127,6 +128,7 @@
           <button class="btn" data-close>Vazgeç</button><button class="btn primary" data-save>Kaydet</button>
         </div>`;
       summary();
+      window.Media?.bindField(body, 'p-img', 'urun', url => { collect(); d.img = url; draw(); });
     }
     body = App.sheet(orig ? orig.name : 'Yeni ürün', '', { wide: true });
     draw();

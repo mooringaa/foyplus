@@ -384,10 +384,13 @@ begin
     'welcome', coalesce(s->'qr'->>'welcome', ''),
     'happy', coalesce(s->'happy', '[]'::jsonb),
     'review', case when coalesce((s->'review'->>'menu')::boolean, true) and coalesce(s->'review'->>'url', '') ~ '^https://' then s->'review'->>'url' end,
+    'logo', case when coalesce(s->'brand'->>'logo', '') ~ '^https://' then s->'brand'->>'logo' end,
+    'cover', case when coalesce(s->'brand'->>'cover', '') ~ '^https://' then s->'brand'->>'cover' end,
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
           'id', p.id, 'name', p.data->>'name', 'cat', coalesce(nullif(p.data->>'cat', ''), 'Diğer'),
           'price', coalesce((p.data->>'price')::numeric, 0), 'desc', coalesce(p.data->>'desc', ''),
+          'img', case when coalesce(p.data->>'img', '') ~ '^https://' then p.data->>'img' end,
           'out', coalesce((p.data->>'soldOut')::boolean, false) or (coalesce((s->>'autoSoldOut')::boolean, false) and exists (
                    select 1 from jsonb_array_elements(coalesce(p.data->'recipe', '[]'::jsonb)) r
                    join ingredients i on i.business_id = p_business and i.id = r.value->>'ing'
@@ -498,6 +501,7 @@ begin
   select count(*) into refs from customers where business_id = p_business and data->>'referredBy' = c->>'id' and data ? 'refDone';
   return jsonb_build_object(
     'biz', bname, 'name', split_part(coalesce(c->>'name', ''), ' ', 1),
+    'logo', case when coalesce(s->'brand'->>'logo', '') ~ '^https://' then s->'brand'->>'logo' end,
     'stamps', coalesce((c->>'stamps')::numeric, 0)::int, 'need', coalesce((s->'loyalty'->>'need')::int, 9),
     'rewards', coalesce((c->>'rewards')::numeric, 0)::int, 'visits', coalesce((c->>'visits')::numeric, 0)::int,
     'cats', coalesce(s->'loyalty'->'cats', '[]'::jsonb), 'refs', refs,
@@ -506,3 +510,29 @@ begin
 end $$;
 revoke all on function public.loyalty_card(uuid, text) from public;
 grant execute on function public.loyalty_card(uuid, text) to anon, authenticated;
+
+-- =====================================================================
+-- Fotoğraflar (ürün fotoğrafı, logo, kapak)
+-- Herkese açık okunur (QR menüde görünsün diye); yalnızca işletme üyeleri
+-- kendi işletme klasörüne (<business_id>/...) yükler, değiştirir, siler.
+-- =====================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('media', 'media', true, 1048576, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+create or replace function public.media_owner(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when split_part(p_name, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              then public.is_member(split_part(p_name, '/', 1)::uuid) else false end
+$$;
+revoke all on function public.media_owner(text) from public;
+grant execute on function public.media_owner(text) to authenticated;
+
+drop policy if exists "media uye gorur" on storage.objects;
+drop policy if exists "media uye ekler" on storage.objects;
+drop policy if exists "media uye gunceller" on storage.objects;
+drop policy if exists "media uye siler" on storage.objects;
+create policy "media uye gorur"     on storage.objects for select to authenticated using (bucket_id = 'media' and public.media_owner(name));
+create policy "media uye ekler"     on storage.objects for insert to authenticated with check (bucket_id = 'media' and public.media_owner(name));
+create policy "media uye gunceller" on storage.objects for update to authenticated using (bucket_id = 'media' and public.media_owner(name)) with check (bucket_id = 'media' and public.media_owner(name));
+create policy "media uye siler"     on storage.objects for delete to authenticated using (bucket_id = 'media' and public.media_owner(name));
