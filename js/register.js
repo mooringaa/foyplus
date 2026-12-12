@@ -281,7 +281,7 @@ window.Register = (() => {
   /* Masalar başlığındaki durum rozeti */
   function chip() {
     const r = S.register;
-    return r ? `<a class="kasa-chip on" href="#kasa"><i></i>Kasa açık · ${hm(r.openedAt)}</a>` : '<a class="kasa-chip" href="#kasa"><i></i>Kasa kapalı</a>';
+    return r ? `<a class="kasa-chip on" href="#kasa" title="Kasa ${hm(r.openedAt)} itibarıyla açık"><i></i>Kasa açık · açılış ${hm(r.openedAt)}</a>` : '<a class="kasa-chip" href="#kasa"><i></i>Kasa kapalı</a>';
   }
 
   /* ---------- Kasa ekranı ---------- */
