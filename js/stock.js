@@ -15,6 +15,7 @@
       ${window.Tables?.sampleNote() || ''}
       <div class="view-head">
         <div class="grow"><h1>Menü</h1><p>${Auth.role === 'staff' ? 'Ürünler, satış fiyatları ve reçeteler.' : 'Satış fiyatı, reçeteden hesaplanan maliyet ve ürün başına kâr.'}</p></div>
+        ${list.length && window.Share ? '<button class="btn" data-act="share">Paylaşım kartı</button>' : ''}
         ${Auth.role !== 'staff' && list.length ? '<button class="btn" data-act="bulk">Toplu fiyat</button>' : ''}
         <button class="btn primary" data-act="new">+ Yeni ürün</button>
       </div>
@@ -39,6 +40,7 @@
       if (a.dataset.act === 'hide-note') return save('settings', { ...S.settings, id: 'main', sampleNote: false });
       if (a.dataset.act === 'new') return editProduct(null);
       if (a.dataset.act === 'bulk') return Pricing.bulkSheet();
+      if (a.dataset.act === 'share') return Share.open();
       if (a.dataset.act === 'bulk-low') return Pricing.bulkSheet({ ids: Pricing.low().map(p => p.id), mode: 'target' });
       if (a.dataset.edit) editProduct(a.dataset.edit);
     };
