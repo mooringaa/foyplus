@@ -123,9 +123,26 @@ window.DemoSupabase = () => {
       const c = T('customers').find(r => r.business_id === args.p_business && r.data.key && r.data.key === args.p_key)?.data;
       if (!c || !s.loyalty?.enabled || String(args.p_key || '').length < 16) return { data: null, error: null };
       const b = T('businesses').find(x => x.id === args.p_business);
-      return { data: { biz: b?.name || '', logo: s.brand?.logo || null, name: String(c.name || '').split(' ')[0], stamps: +c.stamps || 0, need: s.loyalty.need || 9, rewards: +c.rewards || 0, visits: +c.visits || 0,
+      return { data: { biz: b?.name || '', logo: s.brand?.logo || null, mkt: !!c.mkt && !c.mktOff, kvkk: { owner: s.kvkk?.owner || '', address: s.kvkk?.address || '', contact: s.kvkk?.contact || '' }, name: String(c.name || '').split(' ')[0], stamps: +c.stamps || 0, need: s.loyalty.need || 9, rewards: +c.rewards || 0, visits: +c.visits || 0,
         cats: s.loyalty.cats || [], refs: T('customers').filter(r => r.data.referredBy === c.id && r.data.refDone).length,
         ref: s.loyalty.ref?.enabled ? c.ref : null, inviter: s.loyalty.ref?.inviter ?? 2, invitee: s.loyalty.ref?.invitee ?? 1 }, error: null };
+    }
+    if (name === 'public_page') {
+      const s = T('settings').find(r => r.business_id === args.p_business && r.id === 'main')?.data || {}, pg = s.page;
+      if (!pg?.on) return { data: null, error: null };
+      const b = T('businesses').find(x => x.id === args.p_business);
+      const picks = T('products').filter(r => r.business_id === args.p_business && !r.data.qrHidden && r.data.img).slice(0, 8).map(r => ({ name: r.data.name, price: +r.data.price || 0, img: r.data.img, cat: r.data.cat || 'Diğer' }));
+      return { data: { name: b?.name || '', about: pg.about || '', address: pg.address || '', maps: pg.maps || null, phone: pg.phone || '', instagram: pg.instagram || '', hours: pg.hours || {},
+        logo: s.brand?.logo || null, cover: s.brand?.cover || null, happy: s.happy || [], review: s.review?.url || null, menu: !!s.qr?.menu,
+        loyalty: s.loyalty?.enabled ? { need: s.loyalty.need || 9, cats: s.loyalty.cats || [] } : null, picks }, error: null };
+    }
+    if (name === 'loyalty_pref' || name === 'loyalty_forget') {
+      if (String(args.p_key || '').length < 16) return { data: false, error: null };
+      const rows = T('customers'), i = rows.findIndex(r => r.business_id === args.p_business && r.data.key === args.p_key);
+      if (i < 0) return { data: false, error: null };
+      if (name === 'loyalty_forget') rows.splice(i, 1);
+      else { const d = { ...rows[i].data }; if (args.p_mkt) { delete d.mktOff; d.mkt = { at: Date.now(), ch: 'whatsapp', src: 'kart' }; } else d.mktOff = Date.now(); rows[i] = { ...rows[i], data: d, ts: Date.now() }; }
+      persist(); return { data: true, error: null };
     }
     if (name === 'public_menu' || name === 'qr_order') {
       const s = T('settings').find(r => r.business_id === args.p_business && r.id === 'main')?.data || {};

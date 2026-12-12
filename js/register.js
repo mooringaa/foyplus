@@ -144,19 +144,20 @@ window.Register = (() => {
     const diff = expected == null || rec.countedCash == null ? null : r2(rec.countedCash - expected);
     if (!os) return { cash, inn, out, expected, diff };
     const revenue = os.reduce((a, o) => a + (+o.total || 0), 0);
-    const items = new Map(), hours = new Map();
+    const items = new Map(), hours = new Map(), comp = { n: 0, val: 0 };
     for (const o of os) {
       const h = new Date(o.ts).getHours(); hours.set(h, (hours.get(h) || 0) + (+o.total || 0));
       for (const l of o.items || []) {
         const k = (l.name || '?') + '|' + (l.variant || ''), x = items.get(k) || { name: l.name, variant: l.variant, qty: 0, rev: 0 };
         x.qty += l.qty || 0; x.rev += (l.price || 0) * (l.qty || 0); items.set(k, x);
+        if (l.comp) { comp.n += +l.qty || 0; comp.val += (+l.compFrom || 0) * (+l.qty || 0); }
       }
     }
     const hs = [...hours.keys()];
     const hourly = hs.length ? Array.from({ length: Math.max(...hs) - Math.min(...hs) + 1 }, (_, i) => { const h = Math.min(...hs) + i; return { h, rev: hours.get(h) || 0 }; }) : [];
     return { cash, inn, out, expected, diff, revenue: r2(revenue), card: r2(by('kart')), other: r2(revenue - cash - by('kart')),
       discount: r2(os.reduce((a, o) => a + (+o.discount || 0), 0)), count: os.length, avg: os.length ? r2(revenue / os.length) : 0,
-      products: [...items.values()].sort((a, b) => b.qty - a.qty || b.rev - a.rev), hourly };
+      products: [...items.values()].sort((a, b) => b.qty - a.qty || b.rev - a.rev), hourly, comp: { n: comp.n, val: r2(comp.val) } };
   }
   const sign = d => (d > 0 ? '+' : d < 0 ? '−' : '') + tl(Math.abs(d));
   const diffCls = d => Math.abs(d) < 0.01 ? 'ok' : d < 0 ? 'short' : 'over';

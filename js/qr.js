@@ -27,7 +27,7 @@
     if (!bid || !sb) return fail('Bu QR kod geçersiz.', 'Lütfen garsona sorun.');
     if (key) { try { const r = await sb.rpc('loyalty_card', { p_business: bid, p_key: key }); card = r.data || null; } catch { } }
     const { data, error } = await sb.rpc('public_menu', { p_business: bid });
-    if ((error || !data) && card) { brand(card.logo); menu = { name: card.biz, products: [], tables: 0 }; $('#q-name').textContent = card.biz; document.title = `${card.biz} · Kartım`; $('#q-main').innerHTML = cardHtml(); return; }
+    if ((error || !data) && card) { brand(card.logo); menu = { name: card.biz, products: [], tables: 0 }; $('#q-name').textContent = card.biz; document.title = `${card.biz} · Kartım`; $('#q-main').innerHTML = cardHtml(); afterCard(); return; }
     if (error) return fail('Menü şu an açılamadı.', 'İnternet bağlantınızı kontrol edip sayfayı yenileyin.');
     if (!data) return fail('Menü kapalı.', 'Lütfen garsondan menü isteyin.');
     menu = data;
@@ -78,7 +78,7 @@
         </article>`; }).join('')}</section>`).join('') || '<div class="q-empty"><p>Menüde ürün yok.</p></div>'}
       ${reviewCard()}
       <p class="q-foot">Fiyatlara KDV dahildir.${menu.products.some(p => (p.allergens || []).length) ? '<br>Alerjen bilgisi işletme tarafından verilir. Alerjiniz ya da gıda intoleransınız varsa sipariş vermeden önce lütfen personele danışın.' : ''}</p>`;
-    bar();
+    bar(); afterCard();
   }
 
   /* müşterinin kendi sadakat kartı (kişisel bağlantı ?k=) */
@@ -90,11 +90,42 @@
       ${okUrl(card.logo) ? `<img class="q-card-logo" src="${esc(card.logo)}" alt="">` : ''}
       <div class="q-card-h"><span>Sadakat kartı</span><b>${esc(card.name ? 'Merhaba ' + card.name : card.biz)}</b></div>
       <div class="q-dots">${dots}</div>
-      <p class="q-card-msg">${ready ? '🎉 <b>Ödülün hazır!</b> Kasada telefon numaranı söyle, 1 ürün bizden.' : `<b>${have}/${need}</b> damga · ${left} ${card.cats?.length ? card.cats.join('/').toLocaleLowerCase('tr') : 'ürün'} sonra 1'i bedava`}</p>
+      <div class="q-code" aria-live="polite"><small>Kasada bu kodu söyle</small><b id="q-code">····</b><span class="q-code-bar"><i id="q-code-t"></i></span></div>
+      <p class="q-card-msg">${ready ? '🎉 <b>Ödülün hazır!</b> Kasada kodunu söyle, 1 ürün bizden.' : `<b>${have}/${need}</b> damga · ${left} ${card.cats?.length ? card.cats.join('/').toLocaleLowerCase('tr') : 'ürün'} sonra 1'i bedava`}</p>
       <p class="q-small" style="margin:0">${card.visits} ziyaret${card.rewards ? ` · ${card.rewards} ödül kazandın` : ''}</p>
       ${card.ref ? `<div class="q-ref"><div><small>Arkadaşını getir</small><b>${esc(card.ref)}</b><span class="q-small">Arkadaşın kasada bu kodu söylesin: ilk alışverişinde o <b>+${card.invitee}</b>, sen <b>+${card.inviter}</b> damga kazanın.${card.refs ? ` Şimdiye kadar ${card.refs} arkadaşını getirdin!` : ''}</span></div>
         <button class="q-btn primary q-share" data-share>Davet et</button></div>` : ''}
+      <details class="q-priv"><summary>Kişisel verilerim</summary>
+        <label class="q-mkt"><input type="checkbox" id="q-mkt" ${card.mkt ? 'checked' : ''}> <span>Kampanya ve fırsat mesajları (WhatsApp) almak istiyorum</span></label>
+        <p class="q-small">İstediğin zaman buradan kapatabilirsin. Onay vermesen de kartını aynen kullanırsın.</p>
+        <div class="q-kvkk">${window.Kvkk ? Kvkk.text(card.kvkk || {}, card.biz) : ''}</div>
+        <button class="q-btn q-forget" data-forget>Kartımı ve verilerimi sil</button>
+      </details>
     </section>`;
+  }
+  /* kart kodu: her dakika değişir (KVKK İlke Kararı 2026/266, kasada doğrulama) */
+  let codeT;
+  async function tickCode() {
+    const el = document.getElementById('q-code'); if (!el || !window.Kvkk || !key) return;
+    try { el.textContent = await Kvkk.current(key); } catch (e) { el.textContent = '—'; }
+    const t = document.getElementById('q-code-t'); if (t) t.style.width = (Kvkk.secondsLeft() / 60 * 100) + '%';
+    clearTimeout(codeT); codeT = setTimeout(tickCode, 1000);
+  }
+  function afterCard() {
+    if (!card) return;
+    tickCode();
+    const m = document.getElementById('q-mkt'); if (m) m.onchange = () => setMkt(m.checked);
+  }
+  async function setMkt(on) {
+    const r = await sb.rpc('loyalty_pref', { p_business: bid, p_key: key, p_mkt: on });
+    if (r.error || !r.data) { alert('Kaydedilemedi, tekrar deneyin.'); $('#q-mkt').checked = !on; return; }
+    card.mkt = on; toast(on ? 'Kampanya mesajlarına onay verdin' : 'Kampanya mesajları kapatıldı');
+  }
+  async function forget() {
+    if (!confirm('Sadakat kartın, damgaların ve telefon numaran silinecek. Bu geri alınamaz. Emin misin?')) return;
+    const r = await sb.rpc('loyalty_forget', { p_business: bid, p_key: key });
+    if (r.error || !r.data) return alert('Silinemedi, tekrar deneyin ya da işletmeye başvurun.');
+    card = null; history.replaceState(null, '', location.pathname + '?b=' + encodeURIComponent(bid)); render(); toast('Kartın ve verilerin silindi');
   }
   async function shareInvite() {
     const menuUrl = location.origin + location.pathname + '?b=' + encodeURIComponent(bid);
@@ -174,6 +205,7 @@
     const a = e.target.closest('[data-add]'); if (a) return add(a.dataset.add);
     if (e.target.closest('[data-cart]')) return cartSheet();
     if (e.target.closest('[data-share]')) return shareInvite();
+    if (e.target.closest('[data-forget]')) return forget();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   load();

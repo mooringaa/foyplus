@@ -112,3 +112,16 @@ h2,h3,.q-brand b,.q-price,.q-total b,.q-card-h b,.q-ref b{font-family:"Bricolage
 .alg-list{color:var(--muted)}
 .alg-diet{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ink);padding:1px 8px;border-radius:999px;font-weight:600;font-size:12px}
 .q-foot{line-height:1.5}
+/* kart kodu ve kişisel veriler */
+.q-code{display:grid;justify-items:center;gap:4px;margin:12px 0;padding:14px;border-radius:16px;background:rgb(255 255 255 / .14)}
+.q-code small{opacity:.85;font-weight:600}
+.q-code b{font:800 44px/1 "Bricolage Grotesque","Figtree",sans-serif;letter-spacing:.18em}
+.q-code-bar{width:120px;height:4px;border-radius:2px;background:rgb(255 255 255 / .25);overflow:hidden}
+.q-code-bar i{display:block;height:100%;background:#e0a458;transition:width 1s linear}
+.q-priv{margin-top:14px;border-top:1px solid rgb(255 255 255 / .2);padding-top:10px}
+.q-priv summary{cursor:pointer;font-weight:700}
+.q-mkt{display:flex;gap:10px;align-items:flex-start;margin:10px 0 4px}
+.q-mkt input{width:20px;height:20px;margin-top:2px}
+.q-kvkk{font-size:13px;line-height:1.5;opacity:.92;max-height:260px;overflow:auto;padding:10px;border-radius:12px;background:rgb(255 255 255 / .1);margin:8px 0}
+.q-kvkk h3{font-size:15px;margin:0 0 6px}.q-kvkk p{margin:0 0 6px}
+.q-forget{background:transparent;border:1px solid rgb(255 255 255 / .4);color:inherit}

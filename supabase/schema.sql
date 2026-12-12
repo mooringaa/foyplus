@@ -504,6 +504,8 @@ begin
   return jsonb_build_object(
     'biz', bname, 'name', split_part(coalesce(c->>'name', ''), ' ', 1),
     'logo', case when coalesce(s->'brand'->>'logo', '') ~ '^https://' then s->'brand'->>'logo' end,
+    'mkt', (c ? 'mkt') and not (c ? 'mktOff'),
+    'kvkk', jsonb_build_object('owner', coalesce(s->'kvkk'->>'owner', ''), 'address', coalesce(s->'kvkk'->>'address', ''), 'contact', coalesce(s->'kvkk'->>'contact', '')),
     'stamps', coalesce((c->>'stamps')::numeric, 0)::int, 'need', coalesce((s->'loyalty'->>'need')::int, 9),
     'rewards', coalesce((c->>'rewards')::numeric, 0)::int, 'visits', coalesce((c->>'visits')::numeric, 0)::int,
     'cats', coalesce(s->'loyalty'->'cats', '[]'::jsonb), 'refs', refs,
@@ -538,3 +540,69 @@ create policy "media uye gorur"     on storage.objects for select to authenticat
 create policy "media uye ekler"     on storage.objects for insert to authenticated with check (bucket_id = 'media' and public.media_owner(name));
 create policy "media uye gunceller" on storage.objects for update to authenticated using (bucket_id = 'media' and public.media_owner(name)) with check (bucket_id = 'media' and public.media_owner(name));
 create policy "media uye siler"     on storage.objects for delete to authenticated using (bucket_id = 'media' and public.media_owner(name));
+
+-- =====================================================================
+-- KVKK: müşteri kendi kart sayfasından kampanya iznini açar/kapatır, kartını siler.
+-- Yalnızca kartın gizli anahtarını (kart bağlantısı) bilen kişi yapabilir.
+-- =====================================================================
+create or replace function public.loyalty_pref(p_business uuid, p_key text, p_mkt boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare now_ms bigint := (extract(epoch from now()) * 1000)::bigint;
+begin
+  if p_key is null or length(p_key) < 16 then return false; end if;
+  update customers set
+    data = case when p_mkt
+      then (data - 'mktOff') || jsonb_build_object('mkt', jsonb_build_object('at', now_ms, 'ch', 'whatsapp', 'src', 'kart'))
+      else data || jsonb_build_object('mktOff', now_ms) end,
+    ts = now_ms
+  where business_id = p_business and data->>'key' = p_key;
+  return found;
+end $$;
+
+create or replace function public.loyalty_forget(p_business uuid, p_key text)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if p_key is null or length(p_key) < 16 then return false; end if;
+  delete from customers where business_id = p_business and data->>'key' = p_key;
+  return found;
+end $$;
+
+revoke all on function public.loyalty_pref(uuid, text, boolean) from public;
+revoke all on function public.loyalty_forget(uuid, text) from public;
+grant execute on function public.loyalty_pref(uuid, text, boolean) to anon, authenticated;
+grant execute on function public.loyalty_forget(uuid, text) to anon, authenticated;
+
+-- =====================================================================
+-- Kafe sayfası (kafe.html): herkese açık tanıtım sayfası. Ayarlar'da açılmadıysa null döner.
+-- =====================================================================
+create or replace function public.public_page(p_business uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare s jsonb; pg jsonb; bname text;
+begin
+  select data into s from settings where business_id = p_business and id = 'main';
+  pg := s->'page';
+  if s is null or pg is null or coalesce((pg->>'on')::boolean, false) = false then return null; end if;
+  select name into bname from businesses where id = p_business;
+  return jsonb_build_object(
+    'name', bname,
+    'about', left(coalesce(pg->>'about', ''), 600),
+    'address', left(coalesce(pg->>'address', ''), 200),
+    'maps', case when coalesce(pg->>'maps', '') ~ '^https://' then pg->>'maps' end,
+    'phone', left(regexp_replace(coalesce(pg->>'phone', ''), '[^0-9+]', '', 'g'), 16),
+    'instagram', left(regexp_replace(coalesce(pg->>'instagram', ''), '[^A-Za-z0-9._]', '', 'g'), 40),
+    'hours', case when jsonb_typeof(pg->'hours') = 'object' then pg->'hours' else '{}'::jsonb end,
+    'logo', case when coalesce(s->'brand'->>'logo', '') ~ '^https://' then s->'brand'->>'logo' end,
+    'cover', case when coalesce(s->'brand'->>'cover', '') ~ '^https://' then s->'brand'->>'cover' end,
+    'happy', coalesce(s->'happy', '[]'::jsonb),
+    'review', case when coalesce(s->'review'->>'url', '') ~ '^https://' then s->'review'->>'url' end,
+    'menu', coalesce((s->'qr'->>'menu')::boolean, false),
+    'loyalty', case when coalesce((s->'loyalty'->>'enabled')::boolean, false)
+                    then jsonb_build_object('need', coalesce((s->'loyalty'->>'need')::int, 9), 'cats', coalesce(s->'loyalty'->'cats', '[]'::jsonb)) end,
+    'picks', coalesce((select jsonb_agg(x) from (
+        select jsonb_build_object('name', p.data->>'name', 'price', coalesce((p.data->>'price')::numeric, 0), 'img', p.data->>'img', 'cat', coalesce(nullif(p.data->>'cat', ''), 'Diğer')) x
+        from products p
+        where p.business_id = p_business and coalesce((p.data->>'qrHidden')::boolean, false) = false and coalesce(p.data->>'img', '') ~ '^https://'
+        order by (p.data->>'sort')::numeric nulls last, p.data->>'name' limit 8) q), '[]'::jsonb));
+end $$;
+revoke all on function public.public_page(uuid) from public;
+grant execute on function public.public_page(uuid) to anon, authenticated;

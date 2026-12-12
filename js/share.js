@@ -217,7 +217,8 @@ window.Share = (() => {
   function open(preset = {}) {
     let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { }
     const list = products(), rules = S.settings.happy || [];
-    const o = { tpl: 'urun', size: 'story', tone: 'light', tag: 'Yeni', pid: (list.find(q => q.img) || list[0])?.id || '', rule: 0, title: '', text: '', cta: 'Menüyü gör', ...saved, ...preset };
+    const o = { tpl: 'urun', size: 'story', tone: 'light', tag: 'Yeni', pid: (list.find(q => q.img) || list[0])?.id || '', rule: 0, title: '', text: '', cta: 'Menüyü gör', qr: window.CafePage?.on() ? 'page' : 'menu', ...saved, ...preset };
+    if (o.qr === 'page' && !window.CafePage?.on()) o.qr = 'menu';
     if (o.tpl === 'happy' && !rules.length) o.tpl = 'urun';
     const b = App.sheet('Paylaşım kartı', '', { wide: true });
     let seq = 0, last = null;
@@ -242,6 +243,7 @@ window.Share = (() => {
         <div class="sh-opts">
           <div class="f"><span>Şablon</span>${seg('tpl', Object.entries(TPL).filter(([k]) => k !== 'happy' || rules.length).map(([k, t]) => [k, t.label]))}</div>
           ${fields()}
+          ${window.CafePage?.on() ? `<div class="f"><span>QR kod nereye götürsün?</span>${seg('qr', [['menu', 'Menü'], ['page', 'Kafe sayfası']])}</div>` : ''}
           <label class="f"><span>QR altındaki çağrı</span><input data-f="cta" maxlength="28" value="${esc(o.cta)}" placeholder="Menüyü gör"></label>
           <div class="sh-row"><div class="f"><span>Boyut</span>${seg('size', Object.entries(SIZES).map(([k, s]) => [k, s.label]))}</div>
             <div class="f"><span>Renk</span>${seg('tone', [['light', 'Açık'], ['dark', 'Koyu']])}</div></div>
@@ -260,8 +262,8 @@ window.Share = (() => {
     function render() {
       clearTimeout(t); t = setTimeout(async () => {
         const my = ++seq;
-        try { localStorage.setItem(KEY, JSON.stringify({ tpl: o.tpl, size: o.size, tone: o.tone, cta: o.cta })); } catch (e) { }
-        const c = await draw(o); if (my !== seq) return;
+        try { localStorage.setItem(KEY, JSON.stringify({ tpl: o.tpl, size: o.size, tone: o.tone, cta: o.cta, qr: o.qr })); } catch (e) { }
+        const c = await draw({ ...o, qrUrl: o.qr === 'page' && window.CafePage?.on() ? CafePage.url() : null }); if (my !== seq) return;
         last = c; const box = b.querySelector('.sh-canvas'); if (!box) return;
         box.dataset.size = o.size; box.innerHTML = ''; c.className = 'sh-c'; box.append(c);
       }, 120);

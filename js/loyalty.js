@@ -9,7 +9,7 @@ window.Loyalty = (() => {
   const cache = new Map();
   const r2 = x => Math.round(x * 100) / 100;
 
-  const cfg = () => { const c = { enabled: false, need: 9, cats: [], cap: 0, missDays: 30, missOffer: '', ...(S.settings.loyalty || {}) }; c.ref = { enabled: false, inviter: 2, invitee: 1, ...(c.ref || {}) }; return c; };
+  const cfg = () => { const c = { enabled: false, need: 9, cats: [], cap: 0, missDays: 30, missOffer: '', verify: true, ...(S.settings.loyalty || {}) }; c.ref = { enabled: false, inviter: 2, invitee: 1, ...(c.ref || {}) }; return c; };
   /* kişisel kart bağlantısı: tahmin edilemez anahtar; davet kodu: kısa, okunaklı */
   const rnd = (n, abc) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => abc[b % abc.length]).join('');
   const withKeys = c => c.key && c.ref ? c : { ...c, key: c.key || rnd(20, 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'), ref: c.ref || rnd(6, '23456789ABCDEFGHJKLMNPQRSTUVWXYZ') };
@@ -20,7 +20,7 @@ window.Loyalty = (() => {
   /* 0532 123 45 67, +90 532…, 532-123… → 5321234567 */
   const normPhone = v => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('90') && d.length === 12) d = d.slice(2); if (d.startsWith('0')) d = d.slice(1); return d.length === 10 ? d : ''; };
   const showPhone = p => p ? `0${p.slice(0, 3)} ${p.slice(3, 6)} ${p.slice(6, 8)} ${p.slice(8)}` : '';
-  const eligible = l => { const c = cfg(); if (!c.cats.length) return true; const p = S.prod.get(l.pid); return c.cats.includes(p?.cat || 'Diğer'); };
+  const eligible = l => { const c = cfg(); if (l.comp) return false; if (!c.cats.length) return true; const p = S.prod.get(l.pid); return c.cats.includes(p?.cat || 'Diğer'); };
   const ready = cust => cust && (+cust.stamps || 0) >= cfg().need;
 
   async function find(phone) {
@@ -32,6 +32,16 @@ window.Loyalty = (() => {
   }
 
   /* bu ödemede kazanılan damga ve kullanılabilecek ödül */
+  /* kasada kart kodu gerekli mi (KVKK İlke Kararı 2026/266) */
+  const needCode = st => !!st.cust && cfg().verify !== false && st.verified !== st.cust.id;
+  const canMarket = c => !!c?.mkt && !c.mktOff;
+  function showText() {
+    const k = S.settings.kvkk || {};
+    App.sheet('Aydınlatma metni', `<div class="kvkk-text">${Kvkk.text(k, Auth.business?.name)}</div>
+      ${Kvkk.filled(k) ? '' : '<p class="note small">Köşeli parantezli alanları Ayarlar → Sadakat → KVKK bölümünden doldurun.</p>'}
+      <div class="sheet-foot"><button class="btn" data-print-kvkk>Yazdır</button><button class="btn primary" data-close>Tamam</button></div>`)
+      .querySelector('[data-print-kvkk]').onclick = () => { const w = window.open('', '_blank'); if (!w) return; w.document.write(`<meta charset="utf-8"><title>Aydınlatma metni</title><body style="font:15px/1.5 system-ui;max-width:640px;margin:32px auto">${Kvkk.text(k, Auth.business?.name)}</body>`); w.document.close(); w.print(); };
+  }
   function calc(st, lines) {
     const c = cfg(), units = [];
     for (const l of lines) if (eligible(l)) for (let i = 0; i < l.pay; i++) units.push(l);
@@ -51,10 +61,22 @@ window.Loyalty = (() => {
         <div class="loy-h"><b>Sadakat kartı</b><span class="muted small">${c.need + 1}. ürün bedava</span></div>
         <div class="row loy-find"><input id="loy-phone" type="tel" inputmode="tel" placeholder="Müşteri telefonu (05xx…)" value="${esc(st.phone || '')}" autocomplete="off"><button class="btn sm" data-loy="find">Bul</button></div>
         ${st.notFound ? `<div class="loy-new"><p class="small" style="margin:0">${esc(showPhone(st.notFound))} kayıtlı değil. Yeni kart açılsın mı?</p>
-          <input id="loy-name" maxlength="40" placeholder="Ad (isteğe bağlı)">
+          <input id="loy-name" maxlength="40" placeholder="Ad (isteğe bağlı)" value="${esc(st.newName || '')}">
           ${c.ref.enabled ? '<input id="loy-ref" maxlength="8" placeholder="Davet kodu (arkadaşı getirdiyse)" autocapitalize="characters" style="text-transform:uppercase">' : ''}
-          <label class="chk small"><input type="checkbox" id="loy-ok"> <span>Müşteri, telefon numarasının sadakat kartı için kaydedilmesini kabul etti.</span></label>
+          <label class="chk small"><input type="checkbox" id="loy-ok" ${st.kvOk ? 'checked' : ''}> <span>Müşteriye <button type="button" class="linkish" data-loy="text">aydınlatma metni</button> gösterildi.</span></label>
+          ${st.showText ? `<div class="kvkk-text loy-text">${Kvkk.text(S.settings.kvkk || {}, Auth.business?.name)}</div>` : ''}
+          <label class="chk small"><input type="checkbox" id="loy-mkt"> <span>Müşteri kampanya ve fırsat mesajları (WhatsApp) almak <b>istiyor</b>. <span class="muted">(isteğe bağlı, ayrı onay)</span></span></label>
           <button class="btn sm primary" data-loy="create">Kart aç</button></div>` : ''}
+        ${st.err ? `<p class="auth-err" style="margin:0">${esc(st.err)}</p>` : ''}
+      </div>`;
+    }
+    if (needCode(st)) {
+      const noLink = !st.cust.key || !st.cust.cardSentAt;
+      return `<div class="loy on">
+        <div class="loy-h"><b>${esc(st.cust.name || showPhone(st.cust.phone))}</b><span><button class="linkish small" data-loy="clear">Değiştir</button></span></div>
+        <p class="small" style="margin:0">Damga ve ödül için müşterinin <b>kart kodunu</b> girin. Kod, müşterinin kendi kart sayfasında görünür ve her dakika değişir.</p>
+        <div class="row loy-find"><input id="loy-code" inputmode="numeric" maxlength="4" placeholder="4 haneli kod" autocomplete="off"><button class="btn sm primary" data-loy="verify">Doğrula</button></div>
+        <p class="small muted" style="margin:0">${noLink ? 'Bu müşteriye kart bağlantısı henüz gönderilmemiş.' : 'Müşteri bağlantıyı bulamıyorsa yeniden gönderin.'} <button class="linkish small" data-loy="send">Kartı WhatsApp'tan gönder</button></p>
         ${st.err ? `<p class="auth-err" style="margin:0">${esc(st.err)}</p>` : ''}
       </div>`;
     }
@@ -76,18 +98,29 @@ window.Loyalty = (() => {
     const a = x.dataset.loy;
     if (a === 'clear') { Object.assign(st, { cust: null, redeem: false, notFound: null, err: '' }); return redraw(); }
     if (a === 'redeem') { st.redeem = !st.redeem; return redraw(); }
-    if (a === 'send') return sendCard(cache.get(st.cust.id) || st.cust, 'card');
+    if (a === 'send') { const u = sendCard(cache.get(st.cust.id) || st.cust, 'card'); if (u) st.cust = u; return redraw(); }
+    if (a === 'text') {   // metni hesap penceresinin içinde aç/kapat (pencereyi kapatmadan)
+      st.kvOk = box.querySelector('#loy-ok')?.checked; st.newName = box.querySelector('#loy-name')?.value || ''; st.showText = !st.showText;
+      return redraw();
+    }
+    if (a === 'verify') {
+      const v = box.querySelector('#loy-code').value; x.disabled = true;
+      const ok = await Kvkk.verify((cache.get(st.cust.id) || st.cust).key, v);
+      if (ok) { st.verified = st.cust.id; st.err = ''; } else st.err = 'Kod tutmadı. Müşteri kart sayfasındaki güncel kodu söylesin.';
+      return redraw();
+    }
     if (a === 'find') {
       const raw = box.querySelector('#loy-phone').value, p = normPhone(raw);
       st.phone = raw; st.err = ''; st.notFound = null;
       if (!p) { st.err = 'Telefonu 10 haneli girin (ör. 0532 123 45 67).'; return redraw(); }
       x.disabled = true;
-      try { const c = await find(p); if (c) st.cust = c; else st.notFound = p; }
+      try { const c = await find(p); if (c) { st.cust = c; st.verified = null; } else st.notFound = p; }
       catch (e) { console.warn(e); st.err = 'Kart sorgulanamadı — internet bağlantısını kontrol edin.'; }
       return redraw();
     }
     if (a === 'create') {
-      if (!box.querySelector('#loy-ok').checked) { st.err = 'Kart açmak için müşterinin onayını işaretleyin.'; return redraw(); }
+      if (!box.querySelector('#loy-ok').checked) { st.err = 'Kart açmadan önce müşteriye aydınlatma metnini gösterip işaretleyin.'; return redraw(); }
+      const mkt = box.querySelector('#loy-mkt')?.checked, by = Auth.user?.email || '';
       const now = Date.now(), code = (box.querySelector('#loy-ref')?.value || '').trim().toUpperCase();
       let referredBy = null;
       if (code) {
@@ -95,16 +128,18 @@ window.Loyalty = (() => {
         try { const all = await allCustomers(); referredBy = all.find(k => k.ref === code)?.id || null; } catch { }
         if (!referredBy) { st.err = 'Davet kodu bulunamadı. Kontrol edin ya da boş bırakın.'; return redraw(); }
       }
-      const c = withKeys({ id: st.notFound, phone: st.notFound, name: box.querySelector('#loy-name').value.trim(), stamps: 0, earnedTotal: 0, rewards: 0, visits: 0, spent: 0, firstAt: now, lastAt: now, consentAt: now, ...(referredBy ? { referredBy } : {}) });
+      const c = withKeys({ id: st.notFound, phone: st.notFound, name: box.querySelector('#loy-name').value.trim(), stamps: 0, earnedTotal: 0, rewards: 0, visits: 0, spent: 0, firstAt: now, lastAt: now,
+        kvkk: { at: now, v: Kvkk.TEXT_V, by }, ...(mkt ? { mkt: { at: now, ch: 'whatsapp', src: 'kasa', by } } : {}), ...(referredBy ? { referredBy } : {}) });
       save('customers', c); cache.set(c.id, c);
-      Object.assign(st, { cust: c, notFound: null, err: '' }); toast(referredBy ? `Kart açıldı · ilk alışverişte +${cfg().ref.invitee} damga hediye` : 'Sadakat kartı açıldı');
+      Object.assign(st, { cust: c, verified: c.id, notFound: null, err: '' });   // kart şimdi, müşteri karşıdayken açıldı
+      toast(mkt ? 'Kart açıldı · onay bilgisini iletmek için "Kartı gönder"e basın' : referredBy ? `Kart açıldı · ilk alışverişte +${cfg().ref.invitee} damga hediye` : 'Sadakat kartı açıldı');
       return redraw();
     }
   }
 
   /* hesap alındıktan sonra karta işle */
   function commit(st, k, total) {
-    if (!st.cust) return null;
+    if (!st.cust || needCode(st)) return null;
     const c = cfg(), cur = cache.get(st.cust.id) || st.cust;
     const bonus = c.ref.enabled && cur.referredBy && !cur.refDone ? +c.ref.invitee || 0 : 0;
     const next = withKeys({ ...cur, stamps: (+cur.stamps || 0) - (k.redeem ? c.need : 0) + k.earned + bonus, earnedTotal: (+cur.earnedTotal || 0) + k.earned + bonus,
@@ -131,11 +166,14 @@ window.Loyalty = (() => {
     const k = cfg(), biz = Auth.business?.name || 'kafemiz', have = +c.stamps || 0, left = Math.max(0, k.need - have);
     const status = have >= k.need ? 'ödülün hazır, bir sonraki gelişinde 1 ürün bizden!' : `${have}/${k.need} damgan var, ${left} ürün sonra 1'i bedava.`;
     const refLine = k.ref.enabled ? `\nArkadaşını getir: kasada davet kodun *${c.ref}*'i söylesin, ilk alışverişinde o +${k.ref.invitee}, sen +${k.ref.inviter} damga kazanın.` : '';
-    if (kind === 'miss') return `Merhaba${first(c.name) ? ' ' + first(c.name) : ''}, seni özledik! ☕${k.missOffer ? '\n' + k.missOffer : ''}\n${biz} sadakat kartında ${status}\nKartın: ${cardUrl(c)}`;
-    return `Merhaba${first(c.name) ? ' ' + first(c.name) : ''}! ${biz} sadakat kartın hazır: ${status}\nKartını buradan görebilirsin: ${cardUrl(c)}${refLine}`;
+    const optOut = '\nKampanya mesajı almak istemiyorsan kart sayfandan kapatabilirsin.';
+    if (kind === 'miss') return `[Kampanya] ${biz}: Merhaba${first(c.name) ? ' ' + first(c.name) : ''}, seni özledik! ☕${k.missOffer ? '\n' + k.missOffer : ''}\nSadakat kartında ${status}\nKartın: ${cardUrl(c)}${optOut}`;
+    const mktLine = canMarket(c) ? `\nKampanya ve fırsat mesajları almaya onay verdin (${new Date(c.mkt.at).toLocaleDateString('tr-TR')}).${optOut}` : '';
+    return `Merhaba${first(c.name) ? ' ' + first(c.name) : ''}! ${biz} sadakat kartın hazır: ${status}\nKartını buradan görebilirsin: ${cardUrl(c)}\nKasada damga ve ödül için kart sayfandaki 4 haneli kodu söylemen yeterli.${refLine}${mktLine}`;
   }
   function sendCard(c, kind = 'card') {
     if (!c) return;
+    if (kind === 'miss' && !canMarket(c)) { toast('Bu müşterinin kampanya mesajı izni yok'); return; }
     const n = withKeys(c), stamp = kind === 'miss' ? { missedAt: Date.now() } : { cardSentAt: Date.now() };
     const upd = { ...n, ...stamp };
     save('customers', upd); cache.set(upd.id, upd);
@@ -170,12 +208,22 @@ window.Loyalty = (() => {
           <label class="f"><span>Kaç gündür gelmeyenler?</span><input id="l-miss" type="number" min="7" max="365" inputmode="numeric" value="${c.missDays}"></label>
           <label class="f" style="flex:2 1 260px"><span>Mesaja eklenecek teklif (isteğe bağlı)</span><input id="l-offer" maxlength="120" value="${esc(c.missOffer)}" placeholder="ör. Bu hafta kahven %20 indirimli, kasada bu mesajı göster."></label>
         </div>
-        <div class="set-actions"><button class="btn primary" type="submit">Kaydet</button><button class="btn" type="button" data-act="loy-list">Müşteri kartları</button><button class="btn" type="button" data-act="loy-miss">Seni özledik listesi</button></div>
+        <div class="sub"><h3>KVKK ve izinler</h3></div>
+        <label class="chk"><input type="checkbox" id="l-verify" ${c.verify !== false ? 'checked' : ''}> <span>Kasada damga ve ödül için müşterinin <b>kart kodunu</b> iste <span class="muted">(önerilir; KVKK İlke Kararı 2026/266: yalnızca telefon numarasıyla işlem yapılmamalı)</span></span></label>
+        <p class="small muted" style="margin:0">Aydınlatma metni bu bilgilerle hazırlanır; kart açılırken müşteriye gösterilir ve müşterinin kart sayfasında durur.</p>
+        <div class="row">
+          <label class="f" style="flex:2 1 260px"><span>Veri sorumlusu (şirket unvanı ya da işletme sahibinin adı)</span><input id="k-owner" maxlength="120" value="${esc(S.settings.kvkk?.owner || '')}" placeholder="ör. Onur Kaya ya da Föy Gıda Ltd. Şti."></label>
+          <label class="f" style="flex:1 1 200px"><span>Başvuru için e-posta ya da telefon</span><input id="k-contact" maxlength="80" value="${esc(S.settings.kvkk?.contact || '')}" placeholder="ör. kvkk@kafem.com"></label>
+        </div>
+        <label class="f"><span>Açık adres</span><input id="k-addr" maxlength="200" value="${esc(S.settings.kvkk?.address || '')}" placeholder="Mahalle, cadde, no, ilçe/il"></label>
+        <p class="small muted" style="margin:0">Metin bir şablondur; bir hukukçuya gözden geçirtmenizi öneririz. Kampanya mesajları için müşterinin ayrıca verdiği onay kaydedilir; ticari ileti gönderen işletmelerin <b>İYS</b>'ye (iys.org.tr) kayıt olması gerekir.</p>
+        <div class="set-actions"><button class="btn primary" type="submit">Kaydet</button><button class="btn" type="button" data-act="kvkk-text">Aydınlatma metnini gör</button><button class="btn" type="button" data-act="loy-list">Müşteri kartları</button><button class="btn" type="button" data-act="loy-miss">Seni özledik listesi</button></div>
       </form>` : `<p class="muted small" style="margin:0">${c.enabled ? `Açık · ${c.need} damgada 1 ürün bedava.` : 'Kapalı.'} Ayarları işletme sahibi değiştirir.</p>`}
     </section>`;
   }
   function bindSettings(el) {
     const f = el.querySelector('#f-loy'); if (!f) return;
+    f.querySelector('[data-act="kvkk-text"]')?.addEventListener('click', e => { e.stopPropagation(); showText(); });
     f.onsubmit = e => {
       e.preventDefault();
       const need = Math.round(+f.querySelector('#l-need').value || 0);
@@ -183,8 +231,10 @@ window.Loyalty = (() => {
       const loyalty = { enabled: f.querySelector('#l-on').checked, need, cap: Math.max(0, +f.querySelector('#l-cap').value || 0),
         cats: [...f.querySelectorAll('.loy-cats input:checked')].map(i => i.value),
         ref: { enabled: f.querySelector('#l-ref').checked, inviter: Math.max(0, Math.min(10, Math.round(+f.querySelector('#l-ref-a').value || 0))), invitee: Math.max(0, Math.min(10, Math.round(+f.querySelector('#l-ref-b').value || 0))) },
-        missDays: Math.max(7, Math.min(365, Math.round(+f.querySelector('#l-miss').value || 30))), missOffer: f.querySelector('#l-offer').value.trim() };
-      save('settings', { ...S.settings, id: 'main', loyalty });
+        missDays: Math.max(7, Math.min(365, Math.round(+f.querySelector('#l-miss').value || 30))), missOffer: f.querySelector('#l-offer').value.trim(),
+        verify: f.querySelector('#l-verify').checked };
+      const kvkk = { owner: f.querySelector('#k-owner').value.trim(), contact: f.querySelector('#k-contact').value.trim(), address: f.querySelector('#k-addr').value.trim() };
+      save('settings', { ...S.settings, id: 'main', loyalty, kvkk });
       toast(loyalty.enabled ? `Sadakat programı açık · ${need} damgada ödül` : 'Sadakat programı kapalı');
     };
   }
@@ -202,6 +252,12 @@ window.Loyalty = (() => {
     let list = [];
     try { list = await allCustomers(); }
     catch (e) { b.innerHTML = '<div class="empty">Kartlar okunamadı. Bağlantıyı kontrol edin.</div>'; return; }
+    /* saklama süresi: 2 yıl hiç kullanılmayan kart silinir (aydınlatma metninde yazıyor) */
+    if (Auth.role !== 'staff') {
+      const old = list.filter(c => daysSince(c.lastAt || c.firstAt) > 730);
+      old.forEach(c => { Store.remove('customers', c.id); cache.delete(c.id); });
+      if (old.length) { list = list.filter(c => !old.includes(c)); toast(`${old.length} kart 2 yıldır kullanılmadığı için silindi`); }
+    }
     const k = cfg(), need = k.need, refs = id => list.filter(x => x.referredBy === id).length;
     const miss = list.filter(c => daysSince(c.lastAt) >= k.missDays && (+c.visits || 0) > 0), rdy = list.filter(ready);
     const shown = (listTab === 'miss' ? miss : listTab === 'ready' ? rdy : list).slice().sort((a, b) => listTab === 'miss' ? (b.visits || 0) - (a.visits || 0) : (b.lastAt || 0) - (a.lastAt || 0));
@@ -218,7 +274,7 @@ window.Loyalty = (() => {
         <td class="r num">${+c.visits || 0}</td><td class="r money">${tl(c.spent)}</td>
         <td class="small">${c.lastAt ? `${when(c.lastAt)}<div class="muted">${daysSince(c.lastAt)} gün önce</div>` : ''}</td>
         <td class="r nowrap">${listTab === 'miss'
-          ? `<button class="btn sm ${c.missedAt && daysSince(c.missedAt) < k.missDays ? '' : 'primary'}" data-miss="${esc(c.id)}">${c.missedAt && daysSince(c.missedAt) < k.missDays ? `✓ ${when(c.missedAt)}` : 'Hatırlat'}</button>`
+          ? !canMarket(c) ? '<span class="small muted" title="Müşteri kampanya mesajına onay vermedi">İzin yok</span>' : `<button class="btn sm ${c.missedAt && daysSince(c.missedAt) < k.missDays ? '' : 'primary'}" data-miss="${esc(c.id)}">${c.missedAt && daysSince(c.missedAt) < k.missDays ? `✓ ${when(c.missedAt)}` : 'Hatırlat'}</button>`
           : `<button class="btn sm" data-card="${esc(c.id)}" title="Kartını WhatsApp'tan gönder">${c.cardSentAt ? '✓ Kart' : 'Kartı gönder'}</button> ${window.Review?.url() ? `<button class="btn sm" data-rev="${esc(c.id)}" title="WhatsApp'tan Google yorumu rica et">${c.reviewAskedAt ? '✓ Yorum' : 'Yorum iste'}</button> ` : ''}<button class="btn sm ghost danger" data-del="${esc(c.id)}" aria-label="Kartı sil">Sil</button>`}</td></tr>`).join('')}
       </tbody></table>` : `<div class="empty small">${listTab === 'miss' ? `${k.missDays} gündür gelmeyen müşteri yok 🎉` : 'Kart yok.'}</div>`}
       <p class="small muted" style="margin:0">Müşteri kartının silinmesini isterse (KVKK) buradan silebilirsiniz.</p>` : '<div class="empty">Henüz kart yok. Hesap alırken müşterinin telefonunu girerek kart açabilirsiniz.</div>';
@@ -227,7 +283,7 @@ window.Loyalty = (() => {
     b.onclick = async e => {
       const t = e.target.closest('[data-tab]'); if (t) return listInto(b, t.dataset.tab, page);
       const cd = e.target.closest('[data-card]'); if (cd) { sendCard(cache.get(cd.dataset.card), 'card'); cd.textContent = '✓ Kart'; return; }
-      const ms = e.target.closest('[data-miss]'); if (ms) { sendCard(cache.get(ms.dataset.miss), 'miss'); ms.textContent = '✓ Bugün'; ms.classList.remove('primary'); return; }
+      const ms = e.target.closest('[data-miss]'); if (ms) { if (sendCard(cache.get(ms.dataset.miss), 'miss')) { ms.textContent = '✓ Bugün'; ms.classList.remove('primary'); } return; }
       const rv = e.target.closest('[data-rev]');
       if (rv) { const c = cache.get(rv.dataset.rev); if (c && Review.ask(c)) { cache.set(c.id, { ...c, reviewAskedAt: Date.now() }); rv.textContent = '✓ Yorum'; } return; }
       const d = e.target.closest('[data-del]'); if (!d) return;
@@ -250,5 +306,5 @@ window.Loyalty = (() => {
     } catch (e) { console.warn(e); return false; }
   }
 
-  return { on, cfg, html, click, calc, commit, settingsHtml, bindSettings, listSheet, listInto, reverse, normPhone, showPhone, sendCard, missCount };
+  return { on, cfg, html, click, calc, commit, showText, needCode, settingsHtml, bindSettings, listSheet, listInto, reverse, normPhone, showPhone, sendCard, missCount };
 })();

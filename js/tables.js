@@ -170,7 +170,7 @@
       const t = clone(getTable(no));
       const order = {
         ts: Date.now(), openedAt: t.openedAt || null, table: no, source: 'masa', historical: false,
-        items: items.map(({ pid, name, variant, price, cost, pay, note }) => ({ pid, name, variant, price, cost, qty: pay, ...(note ? { note } : {}) })),
+        items: items.map(({ pid, name, variant, price, cost, pay, note, comp, compFrom }) => ({ pid, name, variant, price, cost, qty: pay, ...(note ? { note } : {}), ...(comp ? { comp: true, compFrom } : {}) })),
         subtotal: s, discount: r2(s - total), total, cost: r2(items.reduce((a, l) => a + (l.cost || 0) * l.pay, 0)), payment: method,
         ...(payments ? { payments } : {}),
         ...(loyalty ? { loyalty } : {}),
@@ -202,7 +202,7 @@
         payments = [{ method: 'nakit', amount: c }, { method: 'kart', amount: rest }];
       }
       const t = clone(getTable(no)), f = e.tot ? total / e.tot : 0;
-      const items = t.items.map(({ pid, name, variant, price, cost, qty, note }) => ({ pid, name, variant, price, cost, qty: Math.round(qty * f * 10000) / 10000, ...(note ? { note } : {}) }));
+      const items = t.items.map(({ pid, name, variant, price, cost, qty, note, comp, compFrom }) => ({ pid, name, variant, price, cost, qty: Math.round(qty * f * 10000) / 10000, ...(note ? { note } : {}), ...(comp ? { comp: true, compFrom } : {}) }));
       const order = {
         ts: Date.now(), openedAt: t.openedAt || null, table: no, source: 'masa', historical: false, share: `${e.paid.length + 1}/${e.nn}`,
         items, subtotal: total, discount: 0, total, cost: r2(items.reduce((a, l) => a + (l.cost || 0) * l.qty, 0)), payment: method, ...(payments ? { payments } : {}),
@@ -231,6 +231,8 @@
       <div class="chips note-chips">${presets.map(x => `<button type="button" data-p="${esc(x)}">${esc(x)}</button>`).join('')}</div>
       <label class="f"><span>Not</span><input id="n-txt" maxlength="80" value="${esc(line.note || '')}" placeholder="ör. şekersiz, yanında su"></label>
       ${line.qty > 1 ? `<div class="seg" role="group" aria-label="Uygula"><button data-one="1" aria-pressed="true">Sadece 1 adedine</button><button data-one="0" aria-pressed="false">${line.qty} adedin tümüne</button></div>` : ''}
+      <div class="comp-box"><div class="grow"><b>${line.comp ? 'Bu satır ikram' : 'İkram'}</b><small class="muted">${line.comp ? 'Ücret alınmıyor; maliyeti kâr hesabına giriyor.' : 'Ücretsiz verilir; fişe ₺0 yazılır, maliyeti ve liste fiyatı raporda görünür.'}</small></div>
+        <button class="btn sm ${line.comp ? '' : 'crema'}" data-comp>${line.comp ? 'İkramı kaldır' : line.qty > 1 ? '1 adedini ikram et' : 'İkram et'}</button></div>
       <div class="sheet-foot">${line.note ? '<button class="btn ghost danger" data-clear style="margin-inline-end:auto">Notu sil</button>' : ''}<button class="btn" data-close>Vazgeç</button><button class="btn primary" data-ok>Kaydet</button></div>`);
     const inp = b.querySelector('#n-txt'); let one = line.qty > 1;
     b.onclick = e => {
@@ -238,13 +240,32 @@
       if (x.dataset.p) { const v = inp.value.trim(); inp.value = v && !v.split(', ').includes(x.dataset.p) ? v + ', ' + x.dataset.p : x.dataset.p; inp.focus(); return; }
       if (x.dataset.one) { one = x.dataset.one === '1'; b.querySelectorAll('[data-one]').forEach(y => y.setAttribute('aria-pressed', y === x)); return; }
       if ('clear' in x.dataset) { setNote(no, k, '', false); return App.closeSheet(); }
+      if ('comp' in x.dataset) { setComp(no, k, !line.comp); return App.closeSheet(); }
       if ('ok' in x.dataset) { setNote(no, k, inp.value.trim().slice(0, 80), one); App.closeSheet(); }
     };
     inp.onkeydown = e => { if (e.key === 'Enter') b.querySelector('[data-ok]').click(); };
   }
+  /* ikram: 1 adedi (ya da tek adedi) ücretsiz satıra ayırır; kaldırınca normal satıra geri birleşir */
+  function setComp(no, k, on) {
+    const t = clone(getTable(no)), line = t.items.find(l => l.k === k); if (!line) return;
+    if (on) {
+      const nk = k + '|ik', into = t.items.find(l => l.k === nk);
+      if (into) into.qty += 1;
+      else t.items.splice(t.items.indexOf(line) + 1, 0, { ...line, k: nk, qty: 1, comp: true, compFrom: line.price, price: 0 });
+      line.qty -= 1; if (line.qty <= 0) t.items.splice(t.items.indexOf(line), 1);
+      toast(`1 ${line.name} ikram edildi`);
+    } else {
+      const bk = k.replace(/\|ik$/, ''), into = t.items.find(l => l.k === bk);
+      if (into) into.qty += line.qty;
+      else { const nl = { ...line, k: bk, price: line.compFrom ?? line.price }; delete nl.comp; delete nl.compFrom; t.items.splice(t.items.indexOf(line), 0, nl); }
+      t.items.splice(t.items.indexOf(line), 1);
+      toast('İkram kaldırıldı');
+    }
+    save('tables', t);
+  }
   function setNote(no, k, note, one) {
     const t = clone(getTable(no)), line = t.items.find(l => l.k === k); if (!line) return;
-    const nk = lineKey(line.pid, line.variant, note) + (line.hh ? '|hh' : '');
+    const nk = lineKey(line.pid, line.variant, note) + (line.hh ? '|hh' : '') + (line.comp ? '|ik' : '');
     if (nk === k) return;
     const into = t.items.find(l => l.k === nk);
     const moved = one && line.qty > 1 ? 1 : line.qty;
@@ -510,8 +531,8 @@
         <aside class="ticket" id="ticket">
           <div class="tk-head"><h2>Adisyon</h2>${has ? `<span class="badge ${st === 'paused' ? 'wait' : 'unpaid'}">${st === 'paused' ? 'Duraklatıldı' : 'Hesap alınmadı'}</span>` : st === 'paid' ? '<span class="badge ok">Hesap alındı ✓</span>' : ''}</div>
           ${has ? `<div class="tk-lines">${t.items.map(l => `<div class="tk-l">
-              <div class="tk-n"><b>${esc(l.name)}</b>${l.variant ? `<small>${esc(l.variant)}</small>` : ''}<small class="money">${l.hh ? `<s>${tl(l.listPrice)}</s> ` : ''}${tl(l.price)}${l.hh ? ` · ${esc(l.hh)}` : ''}</small>
-                <button class="tk-note ${l.note ? 'has' : ''}" data-note="${esc(l.k)}">${l.note ? '✎ ' + esc(l.note) : '✎ Not ekle'}</button></div>
+              <div class="tk-n"><b>${esc(l.name)}</b>${l.variant ? `<small>${esc(l.variant)}</small>` : ''}<small class="money">${l.comp ? `<s>${tl(l.compFrom)}</s> <span class="comp-tag">İkram</span>` : `${l.hh ? `<s>${tl(l.listPrice)}</s> ` : ''}${tl(l.price)}${l.hh ? ` · ${esc(l.hh)}` : ''}`}</small>
+                <button class="tk-note ${l.note ? 'has' : ''}" data-note="${esc(l.k)}">${l.note ? '✎ ' + esc(l.note) : '✎ Not / ikram'}</button></div>
               <div class="qty"><button aria-label="Azalt" data-q="-1" data-k="${esc(l.k)}">−</button><span class="num">${l.qty}</span><button aria-label="Artır" data-q="1" data-k="${esc(l.k)}">+</button></div>
               <b class="money tk-sum">${tl(l.price * l.qty)}</b></div>`).join('')}</div>`
           : `<div class="empty small">${st === 'paid' ? `Son hesap ${tl(t.lastTotal)} alındı. Yeni sipariş için ürünlere dokunun.` : 'Ürünlere dokunarak sipariş girin.'}</div>`}

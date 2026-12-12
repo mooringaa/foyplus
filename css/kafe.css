@@ -1,0 +1,73 @@
+/* FöyPlus — kafe sayfası (herkese açık). Açık kahve paleti, Bricolage Grotesque başlıklar, Figtree metin. */
+:root{color-scheme:light;--bg:#fbf7f2;--panel:#f3e9dd;--paper:#fffdf9;--ink:#3b2618;--muted:#7d6656;--line:#e6d8c6;--esp:#5b3a26;--crema:#e0a458;--crema-soft:#fbebd3;--ok:#5e8c4a;
+  --font:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;--display:"Bricolage Grotesque","Figtree",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+main{max-width:720px;margin:0 auto;padding:0 16px 40px}
+h1,h2{font-family:var(--display);letter-spacing:-.02em;margin:0}
+h2{font-size:20px}
+a{color:inherit}
+.k-boot{display:grid;place-items:center;min-height:60vh}
+.k-spin{width:32px;height:32px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--esp);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+.k-empty{text-align:center;padding:80px 16px}.k-empty p{color:var(--muted)}
+.k-muted{color:var(--muted)}
+.k-ic{width:22px;height:22px;display:block;flex:none}
+
+/* kapak + kimlik */
+.k-hero{position:relative;margin:0 -16px 18px;padding:28px 16px 0}
+.k-hero.has-cover{padding-top:0}
+.k-cover{display:block;width:100%;aspect-ratio:2/1;max-height:340px;object-fit:cover}
+@media (min-width:752px){.k-hero{margin:16px 0 18px}.k-cover{border-radius:24px}}
+.k-id{display:flex;align-items:flex-end;gap:14px;padding:0 4px}
+.has-cover .k-id{margin-top:-38px;position:relative}
+.k-logo{width:84px;height:84px;border-radius:22px;background:#fff;object-fit:contain;padding:6px;box-shadow:0 6px 18px rgb(59 38 24 / .16);flex:none}
+.k-logo-ic{display:grid;place-items:center;color:var(--esp)}
+.k-logo-ic .k-ic{width:44px;height:44px}
+.k-id h1{font-size:clamp(28px,6vw,40px);line-height:1.05}
+.k-status{display:flex;align-items:center;gap:8px;margin:6px 0 0;font-weight:600;color:var(--muted)}
+.k-status i{width:9px;height:9px;border-radius:50%;background:#b9a99c}
+.k-status.open{color:var(--ok)}.k-status.open i{background:var(--ok);box-shadow:0 0 0 4px rgb(94 140 74 / .18)}
+
+/* hızlı eylemler */
+.k-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 16px}
+.k-act{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:16px;background:var(--paper);border:1px solid var(--line);text-decoration:none;font-weight:700}
+.k-act:hover{border-color:var(--crema)}
+.k-act:first-child{background:var(--esp);border-color:var(--esp);color:#fff8ef}
+
+/* kartlar */
+.k-card{display:flex;gap:16px;align-items:center;padding:18px;border-radius:20px;background:var(--paper);border:1px solid var(--line);margin:0 0 14px;text-decoration:none}
+.k-card p{margin:4px 0 0;color:var(--muted)}
+.k-card small{color:var(--muted);font-weight:600}
+.k-happy{background:var(--crema-soft);border-color:var(--crema)}
+.k-happy.live{background:var(--crema);border-color:var(--crema)}
+.k-happy.live small,.k-happy.live p{color:var(--ink);opacity:.8}
+.k-pct{font:800 44px/1 var(--display);letter-spacing:-.03em;flex:none}
+.k-loy{flex-direction:column;align-items:flex-start}
+.k-stamps{display:flex;gap:6px;flex-wrap:wrap}
+.k-stamps i{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:var(--bg)}
+.k-stamps i.gift{background:var(--crema);border-color:var(--crema)}
+.k-review{color:var(--ink)}
+.k-review span{display:grid}
+.k-review .k-ic{color:var(--crema);width:30px;height:30px}
+
+/* bölümler */
+.k-sec{margin:26px 0 0}
+.k-sec-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.k-sec-h a{font-weight:700;text-decoration:none;color:var(--esp)}
+.k-sec > h2{margin-bottom:8px}
+.k-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.k-picks figure{margin:0;border-radius:18px;overflow:hidden;background:var(--paper);border:1px solid var(--line)}
+.k-picks img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.k-picks figcaption{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;font-size:14px}
+.k-picks figcaption span{font-family:var(--display);font-weight:700;white-space:nowrap}
+.k-about{white-space:pre-line;margin:0}
+.k-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;padding:18px;border-radius:20px;background:var(--paper);border:1px solid var(--line)}
+.k-info p{margin:6px 0}
+.k-hours{width:100%;border-collapse:collapse;margin-top:6px}
+.k-hours td{padding:5px 0;border-bottom:1px dashed var(--line)}
+.k-hours td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.k-hours tr.today td{font-weight:700}
+.k-link{font-weight:700;color:var(--esp)}
+.k-foot{text-align:center;color:var(--muted);font-size:13px;margin-top:32px}
+a:focus-visible{outline:3px solid var(--crema);outline-offset:2px;border-radius:12px}

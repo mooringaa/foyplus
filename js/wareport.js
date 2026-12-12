@@ -159,7 +159,7 @@ window.WaReport = (() => {
   const cache = new Map();                                            // rec.id → Blob
   async function blobFor(rec, orders) { if (!cache.has(rec.id)) cache.set(rec.id, await pdf(rec, orders)); return cache.get(rec.id); }
   function download(blob, name) { const u = URL.createObjectURL(blob); const a = Object.assign(document.createElement('a'), { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); }
-  const shortText = (rec, sm) => `*${Auth.business?.name || 'FöyPlus'} · Gün sonu raporu*\n${day(rec.openedAt)} · ${hm(rec.openedAt)}–${hm(rec.closedAt)}\nCiro ${tl(sm.revenue)} · ${sm.count} fiş · Nakit ${tl(sm.cash)} · Kart ${tl(sm.card)}\nKasa farkı: ${sm.diff == null || Math.abs(sm.diff) < 0.01 ? 'yok' : sign(sm.diff)}`;
+  const shortText = (rec, sm) => `*${Auth.business?.name || 'FöyPlus'} · Gün sonu raporu*\n${day(rec.openedAt)} · ${hm(rec.openedAt)}–${hm(rec.closedAt)}\nCiro ${tl(sm.revenue)} · ${sm.count} fiş · Nakit ${tl(sm.cash)} · Kart ${tl(sm.card)}${sm.comp?.n ? `\nİkram: ${sm.comp.n} ürün (menü fiyatıyla ${tl(sm.comp.val)})` : ''}\nKasa farkı: ${sm.diff == null || Math.abs(sm.diff) < 0.01 ? 'yok' : sign(sm.diff)}`;
 
   async function send(rec, orders, person, btn) {
     btn && (btn.disabled = true);

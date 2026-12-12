@@ -7,6 +7,9 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | Bölüm | Ne yapar |
 |---|---|
 | **Masalar** | Masaya dokun, ürünlere +1 bas; satıra not ekle (şekersiz, az buzlu…). Sipariş bitince *Duraklat*, yeni ürün girince masa kendiliğinden devam eder. *Hesap al* ile tamamı, **ürün seçerek** ya da **kişi başı eşit** bölünmüş hesap alınır; ödeme nakit, kart ya da **nakit + kart** olabilir. Kalan ürünler masada açık kalır. |
+| **KVKK** | Kart açarken aydınlatma metni gösterildiği ve (ayrı, isteğe bağlı) kampanya mesajı onayı kaydedilir. Kasada damga/ödül için müşterinin kart sayfasındaki her dakika değişen 4 haneli kod istenir (KVKK İlke Kararı 2026/266). "Seni özledik" yalnızca onay verenlere gider. Müşteri kart sayfasından izni kapatabilir ve kartını silebilir; 2 yıl kullanılmayan kart silinir. Ayarlar → Sadakat → KVKK'dan veri sorumlusu bilgileri girilir. Metin şablondur, hukukçuya gözden geçirtilmelidir. |
+| **İkram ve fire** | Adisyonda satıra dokun → *İkram et*: ₺0 yazılır, maliyeti kâra yansır. Stok → *Fire kaydı*: malzeme ya da ürün, miktar, neden; stoktan düşer, "Fire" gideri olarak net kârdan çıkar. Analiz'de *İkram ve fire* bölümü, gün sonu mesajında ikram satırı. |
+| **Kafe sayfası** | Ayarlar → Kafe sayfası: hakkımızda, adres, harita, telefon, Instagram, çalışma saatleri. `kafe.html?b=…` herkese açık: şu an açık mı, yol tarifi, menü, o anki happy hour, sadakat daveti, fotoğraflı öne çıkanlar. Paylaşım kartlarındaki QR buraya da yönlendirilebilir. |
 | **Fişler ve Müşteriler** | *Fişler*: gün seç, ara, fişi aç, paylaş/kopyala; *Fişi iptal et* ciro ve kasadan çıkarır, isteğe bağlı malzemeleri stoğa ve damgaları karttan geri alır. Fotoğraftan eski fiş okuma bu sayfadaki düğmede. *Müşteriler*: sadakat kartları, arama, ödülü hazır olanlar, seni özledik listesi. |
 | **Kısayollar** | Bilgisayarda `/` ürün ara, masa no + Enter masayı aç, `H` hesap al, `D` duraklat, `Esc` geri, `?` tüm liste. Kat planı düzenlenirken ok tuşları masayı taşır. |
 | **Paylaşım kartları** | Menü → *Paylaşım kartı*: Instagram hikâyesi (9:16) ya da gönderi (4:5) görseli. Şablonlar: ürün tanıtımı, happy hour, sadakat kartı, menü, serbest metin; açık/koyu renk. Logo, kafe adı ve menüye giden QR kod her kartta. Telefonda *Paylaş* doğrudan Instagram/WhatsApp'a açar, bilgisayarda PNG iner. |
@@ -63,6 +66,9 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | `js/tables.js` | Masalar ve sipariş ekranı |
 | `js/floor.js` | Kat planı (masa yerleşimi, sürükle-bırak) |
 | `js/media.js` | Fotoğraf seçme, küçültme, yükleme (ürün, logo, kapak) |
+| `js/kvkk.js` | Kart kodu (dakikalık) ve aydınlatma metni şablonu |
+| `js/waste.js` | Fire kaydı |
+| `js/cafepage.js`, `kafe.html`, `js/kafe.js` | Kafe sayfası ayarları ve herkese açık sayfa |
 | `js/records.js` | Fişler (satış fişleri, iptal) ve Müşteriler sayfaları |
 | `js/keys.js` | Klavye kısayolları |
 | `js/whatsnew.js` | Güncellemeden sonra bir kez çıkan Yenilikler penceresi |

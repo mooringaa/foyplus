@@ -104,6 +104,11 @@
 
     const cur = summarize(data.orders), prev = summarize(data.prev);
     const exp = data.expenses.reduce((a, x) => a + (+x.amount || 0), 0);
+    /* ikram (fişlerde ₺0 satırlar) ve fire (Fire giderleri) */
+    const comp = { n: 0, val: 0, cost: 0 };
+    for (const o of data.orders) for (const l of o.items || []) if (l.comp) { comp.n += +l.qty || 0; comp.val += (+l.compFrom || 0) * (+l.qty || 0); comp.cost += (+l.cost || 0) * (+l.qty || 0); }
+    const fires = data.expenses.filter(x => x.kind === 'fire' || x.cat === 'Fire'), fire = fires.reduce((a, x) => a + (+x.amount || 0), 0);
+    const byReason = [...fires.reduce((m, x) => m.set(x.reason || 'Diğer', (m.get(x.reason || 'Diğer') || 0) + (+x.amount || 0)), new Map())].sort((a, b) => b[1] - a[1]);
     const bought = data.purchases.reduce((a, x) => a + (+x.total || 0), 0);
     const net = cur.gross - exp;
     const ch = prev.rev ? (cur.rev - prev.rev) / prev.rev : null;
@@ -121,6 +126,14 @@
         <div class="kpi"><small>Net kâr</small><b class="money ${net < 0 ? 'neg' : ''}">${tl(net)}</b><span class="muted">brüt kâr − ${tl(exp)} gider</span></div>
       </div>
 
+      ${comp.n || fires.length ? `<section class="panel cf-panel"><div class="ph"><h2>İkram ve fire</h2><span class="muted small">kârdan düşen kayıplar</span></div>
+        <div class="cf-grid">
+          <div><small>İkram</small><b class="money">${tl(comp.cost)}</b><span class="muted small">${num(comp.n)} ürün · menü fiyatıyla ${tl(comp.val)}</span></div>
+          <div><small>Fire</small><b class="money">${tl(fire)}</b><span class="muted small">${fires.length} kayıt${byReason.length ? ' · en çok: ' + esc(byReason[0][0]) : ''}</span></div>
+          <div><small>Toplam kayıp</small><b class="money">${tl(comp.cost + fire)}</b><span class="muted small">cironun %${cur.rev ? Math.round((comp.cost + fire) / cur.rev * 1000) / 10 : 0}'i</span></div>
+        </div>
+        ${fires.length ? `<details><summary class="small">Fire kayıtları</summary><div class="elist">${fires.map(x => `<div class="el"><div><b>${esc(x.note || x.cat)}</b><div class="small muted">${new Date(x.ts).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div></div><b class="money">${tl(x.amount)}</b></div>`).join('')}</div></details>` : ''}
+      </section>` : ''}
       <section class="panel" id="quiet-panel"></section>
       <section class="panel">
         <div class="ph"><h2>${period === 'day' ? 'Saat saat ciro' : period === 'year' ? 'Ay ay ciro' : 'Gün gün ciro'}</h2><span class="muted small">${cur.n ? `en yoğun: ${esc(peak(buckets(data.orders)))}` : ''}</span></div>

@@ -189,6 +189,7 @@
       <div class="view-head">
         <div class="grow"><h1>Stok</h1><p>Satışlar reçeteye göre stoktan düşer; alım girince stok ve maliyet güncellenir.</p></div>
         <button class="btn" data-act="new-ing">+ Yeni malzeme</button>
+        ${list.length || products().length ? '<button class="btn" data-act="waste">Fire kaydı</button>' : ''}
         <button class="btn primary" data-act="buy" ${list.length ? '' : 'disabled'}>Alım gir</button>
       </div>
       ${low.length ? `<div class="note warn"><b>Azalan stok:</b><span class="grow">${low.map(i => esc(i.name) + ' (' + stockText(i) + ')').join(', ')}</span><button class="btn sm" data-act="buy">Alım gir</button></div>` : ''}
@@ -210,6 +211,7 @@
       const a = e.target.closest('[data-act],[data-ing],[data-delp]'); if (!a) return;
       if (a.dataset.act === 'new-ing') editIng(null);
       else if (a.dataset.act === 'buy') buy();
+      else if (a.dataset.act === 'waste') Waste.open();
       else if (a.dataset.ing) editIng(a.dataset.ing);
       else if (a.dataset.delp) delPurchase(a.dataset.delp);
     };
