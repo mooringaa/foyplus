@@ -110,7 +110,7 @@ window.Floor = (() => {
     return `<div class="fp-tabs" role="tablist" aria-label="Alanlar">${groups.map((x, i) => {
         const open = x.nos.filter(no => info(getTable(no)).unpaid).length;
         return `<button role="tab" aria-selected="${x.id === area}" data-fp-area="${x.id}"><i class="ar-dot" style="--ac:${AC[i % AC.length]}"></i>${esc(x.name)}<span class="fp-tab-n">${open ? `${open} açık` : `${x.nos.length} masa`}</span></button>`;
-      }).join('')}${editing ? '<button class="fp-tab-add" data-fp="areas">Alanları düzenle</button>' : ''}</div>
+      }).join('')}${Auth.role !== 'staff' ? '<button class="fp-tab-add" data-fp="new-area">+ Alan</button>' : ''}${editing ? '<button class="fp-tab-add" data-fp="areas">Alanları düzenle</button>' : ''}</div>
       ${editing ? `<div class="fp-tools note"><span class="grow"><b>${esc(g.name)}</b> düzenleniyor. Masaları sürükleyin; tipini, alanını değiştirmek için masaya dokunun.</span>
         <button class="btn sm" data-fp="table">+ Masa</button><button class="btn sm" data-fp="add">+ Etiket</button><button class="btn sm primary" data-fp="done">Bitti</button></div>` : ''}
       <p class="fp-sub muted small">${g.nos.length} masa · ${seats} kişilik</p>
@@ -123,7 +123,7 @@ window.Floor = (() => {
             <span class="fp-in"><b>${no}</b>${x.total ? `<span class="fp-sum money">${x.total}</span>` : ''}${x.meta && !tiny ? `<small>${esc(x.meta)}</small>` : ''}</span>
             ${x.qr ? '<i class="fp-qr">QR</i>' : ''}${x.unpaid ? '<i class="fp-dot" title="Hesap alınmadı"></i>' : ''}</${tag}>`;
         }).join('')}
-        ${!g.nos.length ? `<div class="fp-empty">${editing ? 'Bu alanda masa yok. <b>+ Masa</b> ile ekleyin ya da başka alandaki bir masayı buraya alın.' : 'Bu alanda masa yok.'}</div>` : ''}
+        ${!g.nos.length ? `<div class="fp-empty">${editing ? 'Bu alanda masa yok. <b>+ Masa</b> ile ekleyin ya da başka alandaki bir masayı buraya alın.' : `<span>Bu alanda henüz masa yok.${Auth.role !== 'staff' ? '<br><button class="btn sm" data-act="floor-edit" style="margin-top:10px">Masa ekle</button>' : ''}</span>`}</div>` : ''}
       </div></div>`;
   }
 
@@ -186,6 +186,7 @@ window.Floor = (() => {
       else if (k === 'add') decSheet(null);
       else if (k === 'table') Tables.addTable(area);
       else if (k === 'areas') Tables.editAreas();
+      else if (k === 'new-area') Tables.newArea();
     });
     el.querySelectorAll('[data-fp-area]').forEach(x => x.onclick = e => { e.stopPropagation(); setArea(x.dataset.fpArea); App.render(true); });
     if (!editing) return;
@@ -239,5 +240,6 @@ window.Floor = (() => {
     busy: () => !!drag,
     editing: () => editing,
     edit(on) { editing = on; App.render(true); },
+    show(id) { setArea(id); App.render(true); },
   };
 })();

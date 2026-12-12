@@ -291,7 +291,6 @@
         <div class="ar-rows">${list.map(a => `<div class="ar-row" data-id="${a.id}"><i class="ar-dot" style="--ac:${color(a.id)}"></i>
           <input class="a-name" maxlength="30" value="${esc(a.name)}" aria-label="Alan adı"><span class="muted small">${cnt(a.id)} masa</span>
           ${list.length > 1 ? `<button class="btn sm ghost" data-del="${a.id}" aria-label="${esc(a.name)} alanını sil">Sil</button>` : ''}</div>`).join('')}</div>
-        <button class="btn sm" data-add-area>+ Alan ekle</button>
         <label class="f" style="max-width:220px;margin-top:14px"><span>Toplam masa</span><input id="tc-n" type="number" min="1" max="200" inputmode="numeric" value="${n}"></label>
         ${list.length > 1 ? `<h3 class="sh-h">Masalar hangi alanda?</h3>
         <p class="small muted" style="margin:0 0 8px">Bir alan seçin, sonra o alana almak istediğiniz masalara dokunun.</p>
@@ -300,7 +299,6 @@
         <p class="small muted" style="margin:10px 0 0">Masa numaraları değişmez; basılı QR kodları çalışmaya devam eder. Masa sayısı azalırsa en büyük numaralar kaldırılır.</p>
         <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="tc-save">Kaydet</button></div>`;
       b.querySelectorAll('.a-name').forEach(x => x.oninput = () => { list.find(a => a.id === x.closest('[data-id]').dataset.id).name = x.value; });
-      b.querySelector('[data-add-area]').onclick = () => { const id = 'a' + Date.now().toString(36); list.push({ id, name: `Alan ${list.length + 1}` }); cur = id; draw(); b.querySelector(`[data-id="${id}"] .a-name`)?.select(); };
       b.querySelectorAll('[data-del]').forEach(x => x.onclick = () => {
         const id = x.dataset.del, to = list.find(a => a.id !== id).id;
         Object.keys(map).forEach(no => { if (map[no] === id) map[no] = to; });
@@ -362,8 +360,12 @@
       ${lowStrip()}
       ${qrStrip()}
       <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>
-      ${plan ? Floor.html(groups(), getTable, planInfo) : (gs => gs.filter(g => g.nos.length).map(g => `${gs.length > 1 ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.nos.length} masa</span></h3>` : ''}
-      <div class="tgrid">${g.nos.map(no => card(getTable(no))).join('')}</div>`).join(''))(groups())}`;
+      ${plan ? Floor.html(groups(), getTable, planInfo) : (gs => {
+        if (gs.length < 2 || !gs.some(g => g.id === listArea)) listArea = gs.length < 2 ? gs[0].id : '';
+        const shown = gs.filter(g => g.nos.length && (!listArea || g.id === listArea));
+        return listTabs(gs) + shown.map(g => `${!listArea && gs.length > 1 ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.nos.length} masa</span></h3>` : ''}
+      <div class="tgrid">${g.nos.map(no => card(getTable(no))).join('')}</div>`).join('') || '<div class="empty">Bu alanda masa yok. Kat planında <b>Planı düzenle → + Masa</b> ile ekleyin ya da masa ayarlarından masaları buraya alın.</div>';
+      })(groups())}`;
     if (plan) Floor.bind(el);
   }
   /* kat planındaki masanın üstünde yazanlar */
@@ -399,6 +401,35 @@
   const floorWithout = no => { const f = S.settings.floor; if (!f) return {}; const t = { ...(f.t || {}) }; delete t[no]; return { floor: { ...f, t } }; };
   /* masayı başka alana al (plandaki yeri sıfırlanır, yeni alanda boş bir yere konur) */
   function setArea(no, id) { const m = areaMap(); m[no] = id; saveAreas(areaList(), m, S.settings.tableCount || 10, floorWithout(no)); }
+  /* yeni alan: adı sorulur, boş olarak açılır; masalar + Masa ile eklenir ya da başka alandan taşınır */
+  function newArea() {
+    const SUG = ['İç salon', 'Bahçe', 'Teras', 'Üst kat', 'Alt kat', 'Sigara alanı', 'Bar'];
+    const have = new Set(areaList().map(a => a.name.toLocaleLowerCase('tr')));
+    const b = App.sheet('Yeni alan', `
+      <div class="pchips">${SUG.filter(x => !have.has(x.toLocaleLowerCase('tr'))).map(x => `<button class="btn sm" data-sug="${x}">${x}</button>`).join('')}</div>
+      <label class="f"><span>Alan adı</span><input id="na-name" maxlength="30" placeholder="Örn. Bahçe 2"></label>
+      <p class="small muted" style="margin:0">Alan boş açılır. Sonra <b>+ Masa</b> ile masa ekleyin ya da masaya dokunup alanını değiştirerek buraya taşıyın.</p>
+      <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="na-ok">Alanı ekle</button></div>`);
+    const I = b.querySelector('#na-name');
+    b.querySelectorAll('[data-sug]').forEach(x => x.onclick = () => { I.value = x.dataset.sug; I.focus(); });
+    b.querySelector('#na-ok').onclick = () => {
+      const name = I.value.trim(); if (!name) return toast('Alan adı girin');
+      if (have.has(name.toLocaleLowerCase('tr'))) return toast('Bu adda bir alan zaten var');
+      const id = 'a' + Date.now().toString(36);
+      saveAreas([...areaList(), { id, name }], areaMap(), S.settings.tableCount || 10);
+      App.closeSheet(); setListArea(id); window.Floor?.show(id); toast(`${name} eklendi`);
+    };
+  }
+  /* liste görünümünde seçili alan ('' = tümü) */
+  const LKEY = 'foyplus-larea';
+  let listArea = (() => { try { return localStorage.getItem(LKEY) || ''; } catch (e) { return ''; } })();
+  const setListArea = id => { listArea = id; try { localStorage.setItem(LKEY, id); } catch (e) {} };
+  function listTabs(gs) {
+    if (gs.length < 2 && Auth.role === 'staff') return '';
+    const tab = (id, label, n, i) => `<button role="tab" aria-selected="${listArea === id}" data-act="larea" data-id="${id}">${i >= 0 ? `<i class="ar-dot" style="--ac:${AC[i % AC.length]}"></i>` : ''}${esc(label)}<span class="fp-tab-n">${n}</span></button>`;
+    return `<div class="fp-tabs" role="tablist" aria-label="Alanlar">${gs.length > 1 ? tab('', 'Tümü', S.settings.tableCount || 10, -1) : ''}${gs.map((g, i) => tab(g.id, g.name, g.nos.length, i)).join('')}
+      ${Auth.role !== 'staff' ? '<button class="fp-tab-add" data-act="new-area">+ Alan</button>' : ''}</div>`;
+  }
   function addTable(id) {
     const n = (S.settings.tableCount || 10) + 1; if (n > 200) return toast('En fazla 200 masa');
     const m = areaMap(); m[n] = id; saveAreas(areaList(), m, n, floorWithout(n)); toast(`Masa ${n} eklendi`); return n;
@@ -504,6 +535,8 @@
       case 'cancel': clearTable(no, true); break;
       case 'free': clearTable(no, false); break;
       case 'settings': settings(); break;
+      case 'larea': setListArea(e.target.closest('[data-id]').dataset.id); App.render(true); break;
+      case 'new-area': newArea(); break;
       case 'view-plan': setView('plan'); App.render(true); break;
       case 'view-list': setView('list'); if (window.Floor?.editing()) Floor.edit(false); else App.render(true); break;
       case 'floor-edit': Floor.edit(true); break;
@@ -522,5 +555,5 @@
       if (no && no <= (S.settings.tableCount || 10) + 20) renderTable(el, no); else renderGrid(el);
     },
   });
-  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings, addLines, groups, setArea, addTable, removeLast, AC };
+  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings, newArea, addLines, groups, setArea, addTable, removeLast, AC };
 })();
