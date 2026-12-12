@@ -16,6 +16,7 @@
     el.innerHTML = `
       <div class="view-head"><div class="grow"><h1>Ayarlar</h1><p>${esc(u.email || '')} · ${esc(b.name || '')} · ${isOwner() ? 'Sahip' : 'Çalışan'}</p></div></div>
       <nav class="chips set-nav" aria-label="Ayar bölümleri">
+        <input type="search" id="set-q" placeholder="Ayarlarda ara" aria-label="Ayarlarda ara">
         <a href="#s-gorunum">Görünüm</a><a href="#s-uygulama">Uygulama</a><a href="#s-isletme">İşletme</a><a href="#s-masalar">Masalar</a><a href="#s-kural">Happy hour</a><a href="#s-sadakat">Sadakat</a><a href="#s-rapor">Gün sonu raporu</a><a href="#s-yorum">Google yorumları</a><a href="#s-qr">QR menü</a><a href="#s-online">Online sipariş</a>${isOwner() ? '<a href="#s-calisan">Çalışanlar</a>' : ''}<a href="#s-hesap">Hesap</a>${isOwner() ? '<a href="#s-veri">Verilerim</a>' : ''}${isOwner() ? '<a href="#s-tehlike">Tehlikeli alan</a>' : ''}
       </nav>
 
@@ -38,6 +39,7 @@
       <section class="set" id="s-uygulama">
         <div class="set-h"><h2>Uygulamayı yükle</h2><p>FöyPlus'ı bu cihaza uygulama olarak kurun; kendi simgesiyle, tam ekran açılır.</p></div>
         ${window.Install?.settings() || ''}
+        <div class="set-actions"><button class="btn" type="button" data-act="whatsnew">Yenilikler</button><button class="btn" type="button" data-act="keys">Klavye kısayolları</button></div>
       </section>
 
       <section class="set" id="s-isletme">
@@ -175,6 +177,15 @@
     el.querySelectorAll('[data-theme-k]').forEach(btn => btn.onclick = async () => {
       await Theme.set(btn.dataset.themeK); App.render(true); toast(`${Theme.THEMES[btn.dataset.themeK].label} teması`);
     });
+    /* ayarlarda ara: eşleşmeyen bölümleri gizle */
+    const sq = el.querySelector('#set-q');
+    if (sq) sq.oninput = () => {
+      const v = sq.value.trim().toLocaleLowerCase('tr'); let any = false;
+      el.querySelectorAll('section.set').forEach(sec => { const hit = !v || sec.textContent.toLocaleLowerCase('tr').includes(v); sec.hidden = !hit; any ||= hit; });
+      el.querySelectorAll('.set-nav a').forEach(a => { const sec = el.querySelector(a.getAttribute('href')); a.hidden = !!sec?.hidden; });
+      let nf = el.querySelector('.set-none'); if (!nf) { nf = Object.assign(document.createElement('p'), { className: 'set-none empty' }); el.append(nf); }
+      nf.hidden = any; nf.textContent = `"${sq.value}" ile eşleşen ayar yok.`;
+    };
     el.querySelectorAll('.set-nav a').forEach(a => a.onclick = e => { e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
     window.Rules?.bindSettings(el);
@@ -239,8 +250,10 @@
       const a = e.target.closest('[data-act]'); if (!a) return;
       ({ 'theme-auto': async () => { await Theme.set(null); App.render(true); toast('Cihaz ayarı izleniyor'); },
         areas: () => Tables.editAreas(),
-        'loy-list': () => Loyalty.listSheet('all'),
-        'loy-miss': () => Loyalty.listSheet('miss'),
+        'loy-list': () => { location.hash = '#musteriler'; },
+        whatsnew: () => WhatsNew.open(),
+        keys: () => Keys.sheet(),
+        'loy-miss': () => { location.hash = '#musteriler'; setTimeout(() => document.querySelector('#v-musteriler [data-tab=miss]')?.click(), 400); },
         'qr-print': () => Online.printQr(),
         'rep-test': () => WaReport.testLast(),
         'rev-print': () => Review.printCard(),

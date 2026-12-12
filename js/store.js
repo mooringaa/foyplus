@@ -291,9 +291,14 @@ window.Store = (() => {
   function setSync() {
     const el = document.getElementById('sync'); if (!el) return;
     const n = pending.size + busy.size;
-    el.className = 'sync ' + (S.offline && n ? 'wait' : S.lastError && !S.online ? 'err' : S.online ? 'on' : '');
+    const st = S.offline && n ? 'wait' : S.lastError && !S.online ? 'err' : S.online ? (n ? 'busy' : 'on') : 'conn';
+    el.className = 'sync ' + st;
     el.dataset.n = S.offline && n ? n : '';
-    el.title = S.offline && n ? `${n} kayıt bekliyor — internet gelince gönderilecek` : n ? 'Kaydediliyor…' : S.online ? 'Senkron' : 'Bağlanıyor…';
+    el.title = S.offline && n ? `${n} kayıt bekliyor — internet gelince gönderilecek` : n ? 'Kaydediliyor…' : S.online ? 'Her şey kaydedildi' : 'Bağlanıyor…';
+    /* sorun varsa yazıyla da göster (telefonda fareyle üzerine gelinemez) */
+    const t = el.querySelector('.sync-t');
+    if (t) t.textContent = { wait: `Çevrimdışı · ${n} bekliyor`, err: 'Bağlantı yok', conn: 'Bağlanıyor…', busy: '', on: '' }[st];
+    el.setAttribute('aria-label', 'Bağlantı durumu: ' + el.title);
   }
 
   return { S, on, emit, init, save, remove, queue, moveStock, get waiting() { return pending.size + busy.size; }, range, addDoc, delDoc, recipeOf, priceOf, costOf, payOf, payLabel, isOut, happyRule, salePrice, products, ingredients,

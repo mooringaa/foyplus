@@ -226,7 +226,20 @@ window.Floor = (() => {
         persist(f);
       };
       it.onpointerup = end; it.onpointercancel = end;
-      it.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); it.dataset.no ? tableSheet(+it.dataset.no) : decSheet(it.dataset.dec); } };
+      it.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); it.dataset.no ? tableSheet(+it.dataset.no) : decSheet(it.dataset.dec); return; }
+        const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!dir) return;
+        e.preventDefault();   // ok tuşları: bir kare taşı
+        const v = k => +it.style.getPropertyValue(k), rows = +it.closest('.fp-board').style.getPropertyValue('--rows') || ROWS;
+        const nx = Math.max(0, Math.min(COLS - v('--w'), v('--x') + dir[0])), ny = Math.max(0, Math.min(rows - v('--h'), v('--y') + dir[1]));
+        if (nx === v('--x') && ny === v('--y')) return;
+        if (it.dataset.no && clash(it, nx, ny)) return Store.toast('Orada başka bir masa var');
+        const f = floor();
+        if (it.dataset.no) f.t[it.dataset.no] = { ...f.t[it.dataset.no], x: nx, y: ny };
+        else { const k = f.d.find(x => x.id === it.dataset.dec); if (k) Object.assign(k, { x: nx, y: ny }); }
+        it.style.setProperty('--x', nx); it.style.setProperty('--y', ny);
+        persist(f);
+      };
     });
   }
   function clash(it, x, y) {

@@ -9,6 +9,8 @@
     paid: { label: 'Hesap alındı', cls: 'is-paid' },
   };
   let cat = '';                 // seçili kategori
+  let pq = '';                  // ürün araması (adisyon ekranı)
+  const norm = x => String(x || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
   let today = { total: 0, count: 0, loaded: false };
   let tick;
   /* Liste mi kat planı mı: cihaza göre hatırlanır (geniş ekranda plan, telefonda liste ile başlar) */
@@ -128,7 +130,7 @@
             <p class="small" style="margin:0" id="card-part"></p>
             <div class="paygrid"><button class="btn" data-mix="off">Vazgeç</button><button class="btn ok big" data-pay="karma">Nakit + kart al</button></div></div>`
           : `<div class="paygrid"><button class="btn ok big" data-pay="nakit">Nakit</button><button class="btn ok big" data-pay="kart">Kart</button></div>
-            <button class="btn ghost sm co-mixbtn" data-mix="on">Nakit + kart (karma ödeme)</button>`}`;
+            <button class="btn co-mixbtn" data-mix="on">Nakit + kart birlikte (karma ödeme)</button>`}`;
       upd();
     }
     function upd() {
@@ -297,6 +299,9 @@
         <div class="seg ar-seg">${list.map(a => `<button aria-pressed="${a.id === cur}" data-cur="${a.id}"><i class="ar-dot" style="--ac:${color(a.id)}"></i>${esc(a.name)}</button>`).join('')}</div>
         <div class="ar-nos">${Array.from({ length: n }, (_, i) => i + 1).map(no => `<button class="ar-no" data-no="${no}" aria-pressed="${map[no] === cur}" style="--ac:${color(map[no])}" title="${esc(list.find(a => a.id === map[no])?.name || '')}">${no}</button>`).join('')}</div>` : ''}
         <p class="small muted" style="margin:10px 0 0">Masa numaraları değişmez; basılı QR kodları çalışmaya devam eder. Masa sayısı azalırsa en büyük numaralar kaldırılır.</p>
+        <h3 class="sh-h">Masalar için baskılar</h3>
+        <div class="pchips"><button type="button" class="btn sm" data-print="qr">Masa QR kodlarını yazdır</button>${window.Review?.url() ? '<button type="button" class="btn sm" data-print="rev">Google yorum kartını yazdır</button>' : ''}</div>
+        ${S.settings.qr?.menu ? '' : '<p class="small muted" style="margin:6px 0 0">QR menü şu an kapalı; kodlar basılabilir ama menü açılmaz. Ayarlar → QR menü\'den açın.</p>'}
         <div class="sheet-foot"><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="tc-save">Kaydet</button></div>`;
       b.querySelectorAll('.a-name').forEach(x => x.oninput = () => { list.find(a => a.id === x.closest('[data-id]').dataset.id).name = x.value; });
       b.querySelectorAll('[data-del]').forEach(x => x.onclick = () => {
@@ -305,6 +310,7 @@
         list = list.filter(a => a.id !== id); if (cur === id) cur = list[0].id; draw();
       });
       b.querySelectorAll('[data-cur]').forEach(x => x.onclick = () => { cur = x.dataset.cur; draw(); });
+      b.querySelectorAll('[data-print]').forEach(x => x.onclick = () => x.dataset.print === 'qr' ? window.Online?.printQr() : window.Review?.printCard());
       b.querySelectorAll('.ar-no').forEach(x => x.onclick = () => { map[x.dataset.no] = cur; draw(); });
       b.querySelector('#tc-n').onchange = e => {
         const v = Math.max(1, Math.min(200, Math.round(+e.target.value || 1)));
@@ -325,6 +331,20 @@
     };
     draw();
   }
+
+  /* ürün araması: yazdıkça süzer; Enter tek sonucu ekler, Esc temizler */
+  let lastNo = null;
+  function bindSearch(el) {
+    const i = el.querySelector('#p-search'); if (!i) return;
+    if (searchFocus) { i.focus(); i.setSelectionRange(searchFocus, searchFocus); searchFocus = 0; }
+    i.oninput = () => { pq = i.value; searchFocus = i.selectionStart || pq.length || -1; App.render(true); };
+    i.onkeydown = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); if (pq) { pq = ''; searchFocus = -1; App.render(true); } else i.blur(); }
+      if (e.key === 'Enter') { const b = el.querySelectorAll('.pgrid .pbtn'); if (b.length === 1) { b[0].click(); pq = ''; searchFocus = -1; App.render(true); } else if (b.length) toast(`${b.length} ürün eşleşti; biraz daha yazın`); }
+    };
+  }
+  let searchFocus = 0;
+  const focusSearch = () => { const i = document.getElementById('p-search'); if (i) { i.focus(); i.select(); return true; } return false; };
 
   /* ---------- görünümler ---------- */
   function sampleNote() {
@@ -355,7 +375,7 @@
         <div class="head-acts">${window.Register?.chip() || ''}
           <div class="seg" role="group" aria-label="Görünüm"><button aria-pressed="${plan}" data-act="view-plan">Kat planı</button><button aria-pressed="${!plan}" data-act="view-list">Liste</button></div>
           ${plan && Auth.role !== 'staff' && !Floor.editing() ? '<button class="btn" data-act="floor-edit">Planı düzenle</button>' : ''}
-          <button class="btn" data-act="settings">Masa sayısı: ${n}</button></div>
+          <button class="btn" data-act="settings" title="Masa ekle/çıkar, alanlar, QR kodları">Masalar ve alanlar (${n})</button></div>
       </div>
       ${lowStrip()}
       ${qrStrip()}
@@ -461,7 +481,8 @@
     const t = getTable(no), list = products();
     const cats = [...new Set(list.map(p => p.cat || 'Diğer'))];
     if (cat && !cats.includes(cat)) cat = '';
-    const shown = cat ? list.filter(p => (p.cat || 'Diğer') === cat) : list;
+    const nq = norm(pq.trim());
+    const shown = nq ? list.filter(p => norm(p.name + ' ' + (p.cat || '')).includes(nq)) : cat ? list.filter(p => (p.cat || 'Diğer') === cat) : list;
     const CC = ['#e0a458', '#8fb07a', '#d9896c', '#7fa3b8', '#c99bb5', '#b9a26a', '#9c8ac4', '#6fb3a6'];   // kategori renkleri
     const ccOf = c => CC[Math.max(0, cats.indexOf(c)) % CC.length];
     const anyImg = shown.some(p => p.img);       // biri fotoğraflıysa diğerlerine simgeli yer tutucu
@@ -473,22 +494,24 @@
           <div class="view-head">
             <a class="icon-btn" href="#masalar" aria-label="Masalara dön">←</a>
             <div class="grow"><h1>Masa ${no}</h1><p>${areaNameOf(no) ? esc(areaNameOf(no)) + ' · ' : ''}${STATE[st].label}${has ? ' · ' + since(t.openedAt) : ''}</p></div>
+            ${list.length ? `<button class="btn sm out-toggle" aria-pressed="${outMode}" data-act="outmode" title="Ürünlere dokunarak tükendi işaretleyin">${outMode ? '✓ İşaretleme bitti' : 'Tükendi işaretle'}</button>` : ''}
           </div>
-          ${list.length ? `<div class="chips"><button aria-pressed="${!cat}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}"><span class="cic" style="--cc:${ccOf(c)}">${window.Art?.catIcon(c) || ''}</span>${esc(c)}</button>`).join('')}
-            <button class="out-toggle" aria-pressed="${outMode}" data-act="outmode" title="Ürünlere dokunarak tükendi işaretleyin">${outMode ? '✓ Bitti' : 'Tükendi işaretle'}</button></div>
+          ${list.length ? `<div class="psearch"><input type="search" id="p-search" value="${esc(pq)}" placeholder="${matchMedia('(hover: none)').matches ? 'Ürün ara' : 'Ürün ara  (kısayol: /)'}" aria-label="Ürün ara" autocomplete="off"></div>` : ''}
+          ${list.length ? `<div class="chips ${nq ? 'dim' : ''}"><button aria-pressed="${!cat && !nq}" data-cat="">Tümü</button>${cats.map(c => `<button aria-pressed="${cat === c}" data-cat="${esc(c)}"><span class="cic" style="--cc:${ccOf(c)}">${window.Art?.catIcon(c) || ''}</span>${esc(c)}</button>`).join('')}
+</div>
           ${outMode ? '<p class="note" style="margin:0 0 10px">Tükenen ürünlere dokunun; tekrar dokunmak geri açar. Tükenen ürün QR menüde de "Tükendi" görünür.</p>' : ''}
           <div class="pgrid ${outMode ? 'outmode' : ''}">${shown.map(p => { const sp = salePrice(p, ''), out = isOut(p); return `<button class="pbtn ${out ? 'is-out' : ''} ${sp.rule ? 'is-hh' : ''} ${p.img ? 'has-img' : ''}" data-pid="${esc(p.id)}" style="--cc:${ccOf(p.cat || 'Diğer')}">
               ${qtyBy[p.id] ? `<span class="pq">${qtyBy[p.id]}</span>` : ''}
               ${p.img ? `<img class="pimg" src="${esc(p.img)}" alt="" loading="lazy" draggable="false">` : anyImg ? `<span class="pimg none" aria-hidden="true">${window.Art?.catIcon(p.cat) || ''}</span>` : ''}
               <b>${esc(p.name)}</b><span class="money">${sp.rule ? `<s>${tl(sp.list)}</s> ` : ''}${tl(sp.price)}</span>${out ? '<small class="out-tag">Tükendi</small>' : sp.rule ? `<small class="hh-tag">%${esc(sp.rule.pct)} ${esc(sp.rule.name || 'Happy hour')}</small>` : (p.variants || []).length ? '<small>seçenekli</small>' : ''}
-            </button>`; }).join('')}</div>`
+            </button>`; }).join('')}</div>${nq && !shown.length ? `<div class="empty small">"${esc(pq)}" ile eşleşen ürün yok.</div>` : ''}`
           : '<div class="empty">Menüde ürün yok. <a href="#menu">Menü</a> bölümünden ürün ekleyin.</div>'}
         </div>
         <aside class="ticket" id="ticket">
           <div class="tk-head"><h2>Adisyon</h2>${has ? `<span class="badge ${st === 'paused' ? 'wait' : 'unpaid'}">${st === 'paused' ? 'Duraklatıldı' : 'Hesap alınmadı'}</span>` : st === 'paid' ? '<span class="badge ok">Hesap alındı ✓</span>' : ''}</div>
           ${has ? `<div class="tk-lines">${t.items.map(l => `<div class="tk-l">
               <div class="tk-n"><b>${esc(l.name)}</b>${l.variant ? `<small>${esc(l.variant)}</small>` : ''}<small class="money">${l.hh ? `<s>${tl(l.listPrice)}</s> ` : ''}${tl(l.price)}${l.hh ? ` · ${esc(l.hh)}` : ''}</small>
-                <button class="tk-note ${l.note ? 'has' : ''}" data-note="${esc(l.k)}">${l.note ? '✎ ' + esc(l.note) : '+ not'}</button></div>
+                <button class="tk-note ${l.note ? 'has' : ''}" data-note="${esc(l.k)}">${l.note ? '✎ ' + esc(l.note) : '✎ Not ekle'}</button></div>
               <div class="qty"><button aria-label="Azalt" data-q="-1" data-k="${esc(l.k)}">−</button><span class="num">${l.qty}</span><button aria-label="Artır" data-q="1" data-k="${esc(l.k)}">+</button></div>
               <b class="money tk-sum">${tl(l.price * l.qty)}</b></div>`).join('')}</div>`
           : `<div class="empty small">${st === 'paid' ? `Son hesap ${tl(t.lastTotal)} alındı. Yeni sipariş için ürünlere dokunun.` : 'Ürünlere dokunarak sipariş girin.'}</div>`}
@@ -501,7 +524,7 @@
             <button class="btn ok" data-act="pay" ${has ? '' : 'disabled'}>Hesap al</button>
           </div>
           <div class="tk-more">
-            ${has ? '<button class="btn ghost sm" data-act="move">Masa taşı</button><button class="btn ghost sm danger" data-act="cancel">Masayı boşalt</button>' : st === 'paid' ? '<button class="btn ghost sm" data-act="free">Masayı boşalt</button>' : ''}
+            ${has ? '<button class="btn sm" data-act="move">⇄ Masa taşı</button><button class="btn sm danger-o" data-act="cancel">Masayı boşalt</button>' : st === 'paid' ? '<button class="btn sm" data-act="free">Masayı boşalt</button>' : ''}
           </div>
         </aside>
       </div>
@@ -527,7 +550,7 @@
       return;
     }
     if (a.dataset.q) return changeQty(no, a.dataset.k, +a.dataset.q);
-    if ('cat' in a.dataset) { cat = a.dataset.cat; return App.render(true); }
+    if ('cat' in a.dataset) { cat = a.dataset.cat; pq = ''; return App.render(true); }
     switch (a.dataset.act) {
       case 'outmode': outMode = !outMode; App.render(true); break;
       case 'pause': setState(no, 'paused'); toast(`Masa ${no} duraklatıldı`); break;
@@ -554,8 +577,9 @@
       if (window.Floor?.busy()) return;        // masa sürüklenirken ekranı yeniden çizme
       el.onclick = onClick;
       const no = tableNo();
-      if (no && no <= (S.settings.tableCount || 10) + 20) renderTable(el, no); else renderGrid(el);
+      if (no !== lastNo) { pq = ''; lastNo = no; }
+      if (no && no <= (S.settings.tableCount || 10) + 20) { renderTable(el, no); bindSearch(el); } else renderGrid(el);
     },
   });
-  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings, newArea, addLines, groups, setArea, addTable, removeLast, AC };
+  window.Tables = { getTable, totalOf, countOf, sampleNote, editAreas: settings, newArea, focusSearch, addLines, groups, setArea, addTable, removeLast, AC };
 })();

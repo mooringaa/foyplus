@@ -192,22 +192,28 @@ window.Loyalty = (() => {
   /* sahip: müşteri kartları listesi */
   let listTab = 'all';
   async function listSheet(tab) {
-    if (tab) listTab = tab;
     const b = App.sheet('Müşteri kartları', '<p class="muted">Yükleniyor…</p>', { wide: true });
+    return listInto(b, tab);
+  }
+  /* müşteri listesi: Ayarlar'daki pencerede ya da Müşteriler sayfasında (page=true) */
+  async function listInto(b, tab, page = false) {
+    if (tab) listTab = tab;
+    if (!b.innerHTML.trim()) b.innerHTML = '<p class="muted">Yükleniyor…</p>';
     let list = [];
     try { list = await allCustomers(); }
     catch (e) { b.innerHTML = '<div class="empty">Kartlar okunamadı. Bağlantıyı kontrol edin.</div>'; return; }
     const k = cfg(), need = k.need, refs = id => list.filter(x => x.referredBy === id).length;
-    const miss = list.filter(c => daysSince(c.lastAt) >= k.missDays && (+c.visits || 0) > 0);
-    const shown = (listTab === 'miss' ? miss : list).slice().sort((a, b) => listTab === 'miss' ? (b.visits || 0) - (a.visits || 0) : (b.lastAt || 0) - (a.lastAt || 0));
+    const miss = list.filter(c => daysSince(c.lastAt) >= k.missDays && (+c.visits || 0) > 0), rdy = list.filter(ready);
+    const shown = (listTab === 'miss' ? miss : listTab === 'ready' ? rdy : list).slice().sort((a, b) => listTab === 'miss' ? (b.visits || 0) - (a.visits || 0) : (b.lastAt || 0) - (a.lastAt || 0));
     const when = t => t ? new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) : '';
     b.innerHTML = list.length ? `
-      <div class="seg" role="group" aria-label="Liste"><button data-tab="all" aria-pressed="${listTab === 'all'}">Tümü (${list.length})</button><button data-tab="miss" aria-pressed="${listTab === 'miss'}">${k.missDays}+ gündür gelmeyen (${miss.length})</button></div>
+      <div class="cu-bar"><div class="seg" role="group" aria-label="Liste"><button data-tab="all" aria-pressed="${listTab === 'all'}">Tümü (${list.length})</button><button data-tab="ready" aria-pressed="${listTab === 'ready'}">Ödülü hazır (${rdy.length})</button><button data-tab="miss" aria-pressed="${listTab === 'miss'}">${k.missDays}+ gündür gelmeyen (${miss.length})</button></div>
+        <input type="search" class="cu-q" placeholder="İsim ya da telefon ara" aria-label="Müşteri ara"></div>
       <p class="small muted" style="margin:0">${listTab === 'miss'
         ? `En sadıkları üstte. "Hatırlat" müşterinin WhatsApp sohbetini hazır mesajla açar${k.missOffer ? ` (teklif: ${esc(k.missOffer)})` : ''}; teklifi Ayarlar → Sadakat'ten değiştirebilirsiniz.`
         : `${list.filter(ready).length} müşterinin ödülü hazır · ${list.reduce((a, c) => a + (+c.rewards || 0), 0)} ödül verildi${k.ref.enabled ? ` · davetle gelen ${list.filter(c => c.referredBy).length} müşteri` : ''}`}</p>
       ${shown.length ? `<table class="stack"><thead><tr><th>Müşteri</th><th class="r">Damga</th><th class="r">Ziyaret</th><th class="r">Harcama</th><th>Son gelişi</th><th></th></tr></thead><tbody>
-      ${shown.map(c => `<tr><td><b>${esc(c.name || '—')}</b><div class="small muted num">${esc(showPhone(c.phone))}${c.ref && k.ref.enabled ? ` · kod ${esc(c.ref)}` : ''}${refs(c.id) ? ` · <b>${refs(c.id)} kişi getirdi</b>` : ''}</div></td>
+      ${shown.map(c => `<tr data-s="${esc(((c.name || '') + ' ' + (c.phone || '') + ' ' + showPhone(c.phone)).toLocaleLowerCase('tr'))}"><td><b>${esc(c.name || '—')}</b><div class="small muted num">${esc(showPhone(c.phone))}${c.ref && k.ref.enabled ? ` · kod ${esc(c.ref)}` : ''}${refs(c.id) ? ` · <b>${refs(c.id)} kişi getirdi</b>` : ''}</div></td>
         <td class="r num">${+c.stamps || 0}/${need}${ready(c) ? ' <span class="badge ok">Ödül</span>' : ''}</td>
         <td class="r num">${+c.visits || 0}</td><td class="r money">${tl(c.spent)}</td>
         <td class="small">${c.lastAt ? `${when(c.lastAt)}<div class="muted">${daysSince(c.lastAt)} gün önce</div>` : ''}</td>
@@ -216,8 +222,10 @@ window.Loyalty = (() => {
           : `<button class="btn sm" data-card="${esc(c.id)}" title="Kartını WhatsApp'tan gönder">${c.cardSentAt ? '✓ Kart' : 'Kartı gönder'}</button> ${window.Review?.url() ? `<button class="btn sm" data-rev="${esc(c.id)}" title="WhatsApp'tan Google yorumu rica et">${c.reviewAskedAt ? '✓ Yorum' : 'Yorum iste'}</button> ` : ''}<button class="btn sm ghost danger" data-del="${esc(c.id)}" aria-label="Kartı sil">Sil</button>`}</td></tr>`).join('')}
       </tbody></table>` : `<div class="empty small">${listTab === 'miss' ? `${k.missDays} gündür gelmeyen müşteri yok 🎉` : 'Kart yok.'}</div>`}
       <p class="small muted" style="margin:0">Müşteri kartının silinmesini isterse (KVKK) buradan silebilirsiniz.</p>` : '<div class="empty">Henüz kart yok. Hesap alırken müşterinin telefonunu girerek kart açabilirsiniz.</div>';
+    const q = b.querySelector('.cu-q');
+    if (q) q.oninput = () => { const v = q.value.trim().toLocaleLowerCase('tr').replace(/\s+/g, ''); b.querySelectorAll('tr[data-s]').forEach(r => r.hidden = !!v && !r.dataset.s.replace(/\s+/g, '').includes(v)); };
     b.onclick = async e => {
-      const t = e.target.closest('[data-tab]'); if (t) return listSheet(t.dataset.tab);
+      const t = e.target.closest('[data-tab]'); if (t) return listInto(b, t.dataset.tab, page);
       const cd = e.target.closest('[data-card]'); if (cd) { sendCard(cache.get(cd.dataset.card), 'card'); cd.textContent = '✓ Kart'; return; }
       const ms = e.target.closest('[data-miss]'); if (ms) { sendCard(cache.get(ms.dataset.miss), 'miss'); ms.textContent = '✓ Bugün'; ms.classList.remove('primary'); return; }
       const rv = e.target.closest('[data-rev]');
@@ -225,11 +233,22 @@ window.Loyalty = (() => {
       const d = e.target.closest('[data-del]'); if (!d) return;
       const c = cache.get(d.dataset.del);
       if (!await App.ask('Kart silinsin mi?', `${c?.name || showPhone(c?.phone)} kartı ve damgaları silinecek.`, 'Sil', true)) return;
-      Store.remove('customers', d.dataset.del); cache.delete(d.dataset.del); toast('Kart silindi'); listSheet();
+      Store.remove('customers', d.dataset.del); cache.delete(d.dataset.del); toast('Kart silindi'); listInto(b, null, page);
     };
   }
   /* Masalar/Ayarlar için: hatırlatılacak müşteri sayısı (yalnızca önbellekteki kartlardan) */
   const missCount = () => { const k = cfg(); return [...cache.values()].filter(c => daysSince(c.lastAt) >= k.missDays && (+c.visits || 0) > 0 && !(c.missedAt && daysSince(c.missedAt) < k.missDays)).length; };
 
-  return { on, cfg, html, click, calc, commit, settingsHtml, bindSettings, listSheet, normPhone, showPhone, sendCard, missCount };
+  /* iptal edilen fişin damgalarını geri al (ödül kullanıldıysa geri ver) */
+  async function reverse(o) {
+    const L = o?.loyalty; if (!L?.cid) return false;
+    try {
+      const c = cache.get(L.cid) || await find(L.cid); if (!c) return false;
+      const n = { ...c, stamps: Math.max(0, (+c.stamps || 0) - (+L.earned || 0) + (L.redeemed ? cfg().need : 0)), rewards: Math.max(0, (+c.rewards || 0) - (L.redeemed ? 1 : 0)),
+        visits: Math.max(0, (+c.visits || 0) - 1), spent: Math.max(0, r2((+c.spent || 0) - (+o.total || 0))), earnedTotal: Math.max(0, (+c.earnedTotal || 0) - (+L.earned || 0)) };
+      save('customers', n); cache.set(n.id, n); return true;
+    } catch (e) { console.warn(e); return false; }
+  }
+
+  return { on, cfg, html, click, calc, commit, settingsHtml, bindSettings, listSheet, listInto, reverse, normPhone, showPhone, sendCard, missCount };
 })();

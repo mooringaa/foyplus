@@ -2,8 +2,9 @@
 window.App = (() => {
   const { S, on, esc } = Store;
   const views = {};           // name -> {render(el), live?:bool, enter?()}
-  const ORDER = ['masalar', 'menu', 'stok', 'kasa', 'paket', 'analiz', 'fisler', 'ayarlar'];
-  const OWNER_ONLY = ['analiz', 'fisler'];        // çalışan göremez: ciro, kâr, geçmiş fişler
+  const ORDER = ['masalar', 'menu', 'stok', 'kasa', 'paket', 'analiz', 'fisler', 'musteriler', 'fisoku', 'ayarlar'];
+  const NAV_OF = { musteriler: 'fisler', fisoku: 'fisler' };     // alt menüde hangi sekme yanar
+  const OWNER_ONLY = ['analiz', 'fisler', 'musteriler', 'fisoku'];        // çalışan göremez: ciro, kâr, geçmiş fişler
   let current = null;
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -16,7 +17,7 @@ window.App = (() => {
     let name = ORDER.includes(h.split('-')[0]) ? h.split('-')[0] : 'masalar';
     if (OWNER_ONLY.includes(name) && window.Auth?.role === 'staff') { name = 'masalar'; history.replaceState(null, '', '#masalar'); }
     const changed = name !== current; current = name;
-    $$('#nav a').forEach(a => a.dataset.v === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    $$('#nav a').forEach(a => a.dataset.v === (NAV_OF[name] || name) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     if (changed) { views[name]?.enter?.(); window.scrollTo(0, 0); }
     render(true);
   }
@@ -77,6 +78,18 @@ window.App = (() => {
 
   document.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+  /* bağlantı durumu: dokununca ne olduğunu anlat */
+  $('#sync')?.addEventListener('click', () => {
+    const n = Store.waiting, off = S.offline || !navigator.onLine;
+    sheet('Bağlantı durumu', `
+      <div class="sync-info ${off ? 'off' : S.online ? 'ok' : ''}"><b>${off ? 'İnternet yok' : S.online ? 'Bağlı' : 'Bağlanıyor…'}</b>
+        <span>${n ? `${n} kayıt henüz sunucuya gönderilmedi.` : 'Bütün satışlar ve değişiklikler kaydedildi.'}</span></div>
+      <p class="small" style="margin:0">${off
+        ? 'Çalışmaya devam edebilirsiniz: siparişler, hesaplar ve stok bu cihazda saklanır, internet gelince kendiliğinden gönderilir. <b>Bu sırada sayfayı kapatmayın ve tarayıcı verilerini silmeyin.</b>'
+        : n ? 'Kayıtlar arka planda gönderiliyor; birkaç saniye içinde tamamlanır.' : 'Diğer cihazlardaki (telefon, tablet) değişiklikler buraya anında gelir.'}</p>
+      <ul class="sync-legend small muted"><li><i class="sync on"></i> Yeşil: her şey kaydedildi</li><li><i class="sync wait"></i> Sarı: internet yok, kayıtlar bekliyor</li><li><i class="sync err"></i> Kırmızı: sunucuya ulaşılamıyor</li></ul>
+      <div class="sheet-foot"><button class="btn primary" data-close>Tamam</button></div>`);
+  });
   window.addEventListener('hashchange', route);
 
   const d = new Date();
@@ -85,7 +98,7 @@ window.App = (() => {
   let wasReady = false;
   on(() => {
     window.Media?.applyBrand();
-    if (S.status === 'ready' && !wasReady) { wasReady = true; views[current]?.enter?.(); render(true); }
+    if (S.status === 'ready' && !wasReady) { wasReady = true; views[current]?.enter?.(); render(true); window.WhatsNew?.maybe(); }
     else render(false);
   });
   route();

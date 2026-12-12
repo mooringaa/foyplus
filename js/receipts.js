@@ -8,7 +8,7 @@
   function initSample() {
     sample = window.FoyAI || null;            // js/ai.js — Supabase Edge Function üzerinden Claude
     canImages = !!sample;
-    if (App.current === 'fisler') App.render(true);
+    if (App.current === 'fisoku') App.render(true);
   }
 
   /* fotoğrafı küçült: uzun kenar 1600px, JPEG */
@@ -73,7 +73,7 @@ Kurallar:
 
   /* ---------- form verisini topla (yeniden çizmeden önce) ---------- */
   function collect() {
-    document.querySelectorAll('#v-fisler [data-job]').forEach(card => {
+    document.querySelectorAll('#v-fisoku [data-job]').forEach(card => {
       const j = jobs.find(x => x.id === card.dataset.job); if (!j?.d) return;
       const q = s => card.querySelector(s);
       if (!q('.j-date')) return;
@@ -84,7 +84,7 @@ Kurallar:
       });
     });
   }
-  function redraw() { if (App.current !== 'fisler') return; collect(); App.render(true); }
+  function redraw() { if (App.current !== 'fisoku') return; collect(); App.render(true); }
   const sumOf = d => (d.lines || []).reduce((a, l) => a + n(l.qty) * n(l.price), 0);
 
   function render(el) {
@@ -93,7 +93,7 @@ Kurallar:
     const ai = sample && canImages;
     el.innerHTML = `
       <div class="view-head">
-        <div class="grow"><h1>Eski fişler</h1><p>Uygulamadan önceki satışları ekleyin; analizlere girer, stoğu etkilemez.</p></div>
+        <a class="icon-btn" href="#fisler" aria-label="Fişlere dön">←</a><div class="grow"><h1>Fotoğraftan fiş oku</h1><p>Uygulamadan önceki satışları ekleyin; analizlere girer, stoğu etkilemez.</p></div>
         <button class="btn" data-act="manual">Elle gir</button>
       </div>
       <label class="drop ${ai ? '' : 'off'}">
@@ -174,5 +174,5 @@ Kurallar:
     redraw();
   }
 
-  App.register('fisler', { live: false, enter() { if (!sample) initSample(); }, render });
+  App.register('fisoku', { live: false, enter() { if (!sample) initSample(); }, render });
 })();

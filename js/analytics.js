@@ -121,9 +121,10 @@
         <div class="kpi"><small>Net kâr</small><b class="money ${net < 0 ? 'neg' : ''}">${tl(net)}</b><span class="muted">brüt kâr − ${tl(exp)} gider</span></div>
       </div>
 
+      <section class="panel" id="quiet-panel"></section>
       <section class="panel">
         <div class="ph"><h2>${period === 'day' ? 'Saat saat ciro' : period === 'year' ? 'Ay ay ciro' : 'Gün gün ciro'}</h2><span class="muted small">${cur.n ? `en yoğun: ${esc(peak(buckets(data.orders)))}` : ''}</span></div>
-        ${cur.n ? '<div class="fig" id="rev-fig"><svg role="img" aria-label="Ciro grafiği"></svg><div class="tip" id="rev-tip" hidden></div></div>' : '<div class="empty">Bu dönemde satış yok.</div>'}
+        ${cur.n ? '<div class="fig" id="rev-fig"><svg role="img" aria-label="Ciro grafiği"></svg><div class="tip" id="rev-tip" hidden></div></div><p class="fig-hint small muted"><span class="h-touch">Tutarı görmek için çubuklara dokunun.</span><span class="h-mouse">Tutarı görmek için çubukların üzerine gelin.</span></p>' : '<div class="empty">Bu dönemde satış yok.</div>'}
       </section>
 
       <div class="cols">
@@ -158,18 +159,8 @@
         </div>
       </div>
 
-      <section class="panel" id="quiet-panel"></section>
 
-      <details class="panel fisler">
-        <summary><h2>Fişler (${cur.n})</h2></summary>
-        ${data.orders.length ? `<table class="stack"><thead><tr><th>Zaman</th><th>Masa</th><th>Ürünler</th><th>Ödeme</th><th class="r">Tutar</th><th></th></tr></thead><tbody>
-          ${data.orders.slice(0, 300).map(o => `<tr><td class="num">${new Date(o.ts).toLocaleString('tr-TR', period === 'day' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
-            <td>${o.table ? 'Masa ' + esc(o.table) : o.online ? `<span class="badge">${esc({ yemeksepeti: 'Yemeksepeti', getir: 'Getir', trendyol: 'Trendyol', test: 'Deneme' }[o.source] || 'Online')}</span>` : o.historical ? '<span class="badge wait">Eski fiş</span>' : '—'}</td>
-            <td class="small">${(o.items || []).map(l => `${l.qty}× ${esc(l.name)}${l.variant ? ' (' + esc(l.variant) + ')' : ''}`).join(', ')}</td>
-            <td>${esc(Store.payLabel(o)) || '—'}</td>
-            <td class="r money"><b>${tl(o.total)}</b></td><td class="r"><button class="btn sm ghost" data-delord="${esc(o.id)}">Sil</button></td></tr>`).join('')}
-        </tbody></table>${data.orders.length > 300 ? '<p class="small muted">İlk 300 fiş gösteriliyor.</p>' : ''}` : '<div class="empty small">Fiş yok.</div>'}
-      </details>`;
+      <a class="panel rec-link" href="#fisler"><span class="grow"><b>Fişler (${cur.n})</b><small class="muted">Her fişi tek tek görün, paylaşın ya da iptal edin</small></span><span aria-hidden="true">→</span></a>`;
     bind(el);
     if (cur.n) drawChart(buckets(data.orders));
     const qp = el.querySelector('#quiet-panel'); if (qp && window.Quiet) Quiet.render(qp);
