@@ -11,6 +11,10 @@
   let cat = '';                 // seçili kategori
   let today = { total: 0, count: 0, loaded: false };
   let tick;
+  /* Liste mi kat planı mı: cihaza göre hatırlanır (geniş ekranda plan, telefonda liste ile başlar) */
+  const VKEY = 'foyplus-tview';
+  const viewMode = () => { try { const v = localStorage.getItem(VKEY); if (v) return v; } catch (e) {} return innerWidth > 760 ? 'plan' : 'list'; };
+  const setView = v => { try { localStorage.setItem(VKEY, v); } catch (e) {} };
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const tableNo = () => { const m = location.hash.match(/^#masalar-(\d+)$/); return m ? +m[1] : null; };
@@ -312,19 +316,30 @@
     const tables = Array.from({ length: n }, (_, i) => getTable(i + 1));
     const openT = tables.filter(t => countOf(t));
     const waiting = openT.reduce((a, t) => a + totalOf(t), 0);
+    const plan = !!window.Floor && viewMode() === 'plan';
     el.innerHTML = `
       ${window.Install?.card() || ''}
       ${sampleNote()}
       <div class="view-head">
         <div class="grow"><h1>Masalar</h1>
           <p>${openT.length ? `${openT.length} açık masa · <b class="money">${tl(waiting)}</b> hesabı alınmadı` : 'Açık masa yok'}${today.loaded && Auth.role !== 'staff' ? ` · bugün <b class="money">${tl(today.total)}</b> ciro, ${today.count} fiş` : ''}</p></div>
-        <div class="head-acts">${window.Register?.chip() || ''}<button class="btn" data-act="settings">Masa sayısı: ${n}</button></div>
+        <div class="head-acts">${window.Register?.chip() || ''}
+          <div class="seg" role="group" aria-label="Görünüm"><button aria-pressed="${plan}" data-act="view-plan">Kat planı</button><button aria-pressed="${!plan}" data-act="view-list">Liste</button></div>
+          ${plan && Auth.role !== 'staff' && !Floor.editing() ? '<button class="btn" data-act="floor-edit">Planı düzenle</button>' : ''}
+          <button class="btn" data-act="settings">Masa sayısı: ${n}</button></div>
       </div>
       ${lowStrip()}
       ${qrStrip()}
       <div class="legend"><span><i class="dot"></i>Boş</span><span><i class="dot is-open"></i>Sipariş alınıyor</span><span><i class="dot is-paused"></i>Duraklatıldı</span><span><i class="dot is-paid"></i>Hesap alındı</span></div>
-      ${groups().map(g => `${g.name ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.count} masa</span></h3>` : ''}
+      ${plan ? Floor.html(groups(), getTable, planInfo) : groups().map(g => `${g.name ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.count} masa</span></h3>` : ''}
       <div class="tgrid">${tables.slice(g.from, g.from + g.count).map(card).join('')}</div>`).join('')}`;
+    if (plan) Floor.bind(el);
+  }
+  /* kat planındaki masanın üstünde yazanlar */
+  function planInfo(t) {
+    const st = STATE[t.state] ? t.state : 'empty', has = countOf(t);
+    return { cls: STATE[st].cls, label: has ? 'dolu, ' + tl(totalOf(t)) : STATE[st].label, total: has ? tl(totalOf(t)) : '',
+      meta: has ? since(t.openedAt) : st === 'paid' ? 'Hesap alındı' : '', unpaid: !!has, qr: !!window.Online?.pendingTable(t.no) };
   }
   /* masa alanları (İç mekân, Bahçe…): masalar sırayla numaralanır, alanlar ardışık aralıklardır */
   function groups() {
@@ -429,6 +444,9 @@
       case 'cancel': clearTable(no, true); break;
       case 'free': clearTable(no, false); break;
       case 'settings': settings(); break;
+      case 'view-plan': setView('plan'); App.render(true); break;
+      case 'view-list': setView('list'); if (window.Floor?.editing()) Floor.edit(false); else App.render(true); break;
+      case 'floor-edit': Floor.edit(true); break;
       case 'ticket': document.getElementById('ticket')?.scrollIntoView({ behavior: 'smooth' }); break;
       case 'hide-note': save('settings', { ...S.settings, id: 'main', sampleNote: false }); break;
     }
@@ -438,6 +456,7 @@
     live: true,
     enter() { loadToday(); clearInterval(tick); tick = setInterval(() => App.current === 'masalar' && App.render(true), 60000); },
     render(el) {
+      if (window.Floor?.busy()) return;        // masa sürüklenirken ekranı yeniden çizme
       el.onclick = onClick;
       const no = tableNo();
       if (no && no <= (S.settings.tableCount || 10) + 20) renderTable(el, no); else renderGrid(el);

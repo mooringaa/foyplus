@@ -7,6 +7,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | Bölüm | Ne yapar |
 |---|---|
 | **Masalar** | Masaya dokun, ürünlere +1 bas; satıra not ekle (şekersiz, az buzlu…). Sipariş bitince *Duraklat*, yeni ürün girince masa kendiliğinden devam eder. *Hesap al* ile tamamı, **ürün seçerek** ya da **kişi başı eşit** bölünmüş hesap alınır; ödeme nakit, kart ya da **nakit + kart** olabilir. Kalan ürünler masada açık kalır. |
+| **Kat planı** | Masalar → *Kat planı* görünümünde masalar kafedeki yerlerinde, canlı durumlarıyla görünür. *Planı düzenle* ile masaları sürükleyip yerleştir; masaya dokunup şeklini (kare, yuvarlak, uzun, bar taburesi) seç ya da döndür; bar, kasa, giriş gibi etiketler ekle. Her alan (iç salon, teras…) ayrı zemindir. |
 | **Menü** | Ürünler, satış fiyatları, reçeteler (ör. Latte = 200 ml süt + 18 g kahve + 1 bardak) ve varyantlar (ör. laktozsuz süt). |
 | **Stok** | Malzemeler, paketli alım girişi (ör. 12 kutu süt), ortalama maliyet, sayım düzeltmesi, azalan stok uyarısı. |
 | **QR menü** | Masadaki QR'ı okutan müşteri menüyü görür, isterse sipariş verir (not ekleyerek). Sipariş Paket ekranına ve masa kartına düşer, onaylanınca masanın adisyonuna eklenir. Ayarlar → QR menü: aç/kapat, QR kodlarını yazdır. |
@@ -55,6 +56,7 @@ Kafeler için adisyon, stok ve kârlılık uygulaması. Masaya +1 ile sipariş g
 | `js/store.js` | Veri katmanı: dinleyiciler, yazma kuyruğu, reçete/maliyet hesapları |
 | `js/app.js` | Kabuk: yönlendirme, alt sayfalar, onay penceresi |
 | `js/tables.js` | Masalar ve sipariş ekranı |
+| `js/floor.js` | Kat planı (masa yerleşimi, sürükle-bırak) |
 | `js/stock.js` | Menü, reçeteler, malzemeler ve alımlar |
 | `js/analytics.js` | Analiz ve giderler |
 | `js/receipts.js`, `js/ai.js` | Fiş fotoğrafından içe aktarma |
