@@ -3,7 +3,7 @@
    settings.floor = { t: { "3": {x, y, s:'kare'|'yuvarlak'|'uzun'|'tabure', r:0|90} }, d: [{id, a, x, y, w, h, label}] }
    Düzenleme modunda masalar ve etiketler sürüklenir; dokununca ayar penceresi açılır. */
 window.Floor = (() => {
-  const COLS = 16, ROWS = 10;
+  const COLS = 16, ROWS = 10;          // ROWS: en az yükseklik; zemin masa sayısına göre aşağı uzar
   /* masa tipleri: zemindeki boyut (hücre), kişi sayısı ve üstten çizim. Çizim döndürülmemiş hâliyle yapılır. */
   const C = (x, y, v) => v ? `<rect x="${x - 4}" y="${y - 9}" width="8" height="18" rx="4"/>` : `<rect x="${x - 9}" y="${y - 4}" width="18" height="8" rx="4"/>`;
   const line = (n, from, to, f) => Array.from({ length: n }, (_, i) => f(from + ((to - from) / (n + 1)) * (i + 1))).join('');
@@ -44,24 +44,34 @@ window.Floor = (() => {
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const boxOf = (no, p) => { const [w, h] = size(p); return { no, x: p.x, y: p.y, w, h }; };
 
-  /* w×h büyüklüğünde boş yer bul (önce çevresi boş, sığmazsa bitişik) */
+  const bottomOf = placed => placed.reduce((m, o) => Math.max(m, o.y + o.h), 0);
+  /* w×h büyüklüğünde boş yer bul: önce mevcut zeminde çevresi boş, sonra bitişik; yer yoksa zemini aşağı uzatır */
   function freeSpot(placed, w, h) {
-    for (const gap of [1, 0]) {
-      for (let y = gap; y <= ROWS - h; y += gap ? h + gap : 1)
+    const limit = Math.max(ROWS, bottomOf(placed));
+    const scan = (gap, maxY) => {
+      for (let y = gap; y <= maxY - h; y += gap ? h + gap : 1)
         for (let x = gap; x <= COLS - w; x += gap ? w + gap : 1) {
           const b = { x: x - gap, y: y - gap, w: w + 2 * gap, h: h + 2 * gap };
           if (!placed.some(o => overlaps(b, o))) return { x, y };
         }
-    }
-    return { x: 0, y: 0 };
+      return null;
+    };
+    return scan(1, limit) || scan(0, limit) || scan(1, limit + 400) || { x: 0, y: limit };
   }
-  /* alanında yeri olmayan masalara yer ver */
+  /* alanında yeri olmayan ya da başka masanın üstüne binmiş masalara boş yer ver */
   function layout(groups) {
     const f = floor(); let changed = false;
     groups.forEach(g => {
-      const placed = g.nos.filter(n => f.t[n] && f.t[n].a === g.id).map(n => boxOf(n, f.t[n]));
+      const placed = [], todo = [];
       for (const no of g.nos) {
-        if (f.t[no] && f.t[no].a === g.id) continue;
+        const p = f.t[no];
+        if (p && p.a === g.id) {
+          const b = boxOf(no, p);
+          if (b.x >= 0 && b.y >= 0 && b.x + b.w <= COLS && !placed.some(o => overlaps(b, o))) { placed.push(b); continue; }
+        }
+        todo.push(no);
+      }
+      for (const no of todo) {
         const p = { s: f.t[no]?.s || 'kare', r: f.t[no]?.r || 0, a: g.id };
         const [w, h] = size(p);
         f.t[no] = { ...p, ...freeSpot(placed, w, h) }; placed.push(boxOf(no, f.t[no])); changed = true;
@@ -81,11 +91,10 @@ window.Floor = (() => {
 
   /* düzenlerken tam zemin; normalde boş alt kısım kesilir */
   function rowsOf(f, g) {
-    if (editing) return ROWS;
     let bottom = 0;
     g.nos.forEach(no => { const p = f.t[no]; if (p) bottom = Math.max(bottom, p.y + size(p)[1]); });
     f.d.filter(d => d.a === g.id).forEach(d => bottom = Math.max(bottom, d.y + d.h));
-    return Math.min(ROWS, Math.max(4, bottom + 1));
+    return editing ? Math.max(ROWS, bottom + 3) : Math.max(4, bottom + 1);   // düzenlerken altta boşluk: masayı aşağı sürükleyince zemin uzar
   }
 
   /* masalar ekranı için plan: üstte alan sekmeleri, altta seçili alanın zemini.
@@ -130,7 +139,7 @@ window.Floor = (() => {
     b.querySelector('[data-rm]')?.addEventListener('click', async () => { App.closeSheet(); if (await App.ask(`Masa ${no} kaldırılsın mı?`, 'Bu masanın QR kodu artık çalışmaz.', 'Kaldır', true)) Tables.removeLast(); });
     const apply = np => {
       const g = floor(); const [w, h] = size(np);
-      const box = { x: Math.min(np.x, COLS - w), y: Math.min(np.y, ROWS - h), w, h };
+      const box = { x: Math.min(np.x, COLS - w), y: Math.max(0, np.y), w, h };
       const hit = Object.entries(g.t).some(([n, o]) => +n !== no && o.a === np.a && overlaps(box, boxOf(n, o)));
       if (hit) return Store.toast('Yan tarafta başka masa var; önce masayı boş bir yere taşıyın');
       g.t[no] = { ...np, x: box.x, y: box.y }; persist(g); App.closeSheet();
@@ -146,22 +155,22 @@ window.Floor = (() => {
       <div class="pchips">${LABELS.map(l => `<button class="btn sm" data-l="${l}">${l}</button>`).join('')}</div>
       <label class="f"><span>Yazı</span><input id="fd-l" maxlength="20" value="${esc(d.label)}" placeholder="Örn. Bar"></label>
       <div class="row"><label class="f"><span>Genişlik</span><input id="fd-w" type="number" min="1" max="${COLS}" inputmode="numeric" value="${d.w}"></label>
-        <label class="f"><span>Yükseklik</span><input id="fd-h" type="number" min="1" max="${ROWS}" inputmode="numeric" value="${d.h}"></label></div>
-      <p class="small muted" style="margin:0">Zemin ${COLS} × ${ROWS} kare. Bir masa 2 × 2 kare yer kaplar.</p>
+        <label class="f"><span>Yükseklik</span><input id="fd-h" type="number" min="1" max="20" inputmode="numeric" value="${d.h}"></label></div>
+      <p class="small muted" style="margin:0">Zemin ${COLS} kare genişliğinde; masa ekledikçe aşağı doğru uzar. Bir masa 2 × 2 kare yer kaplar.</p>
       <div class="sheet-foot">${id ? '<button class="btn danger" data-del>Sil</button>' : ''}<button class="btn" data-close>Vazgeç</button><button class="btn primary" data-ok>${id ? 'Kaydet' : 'Ekle'}</button></div>`);
     const L = b.querySelector('#fd-l');
     b.querySelectorAll('[data-l]').forEach(x => x.onclick = () => { L.value = x.dataset.l; });
     b.querySelector('[data-ok]').onclick = () => {
       const label = L.value.trim(); if (!label) return Store.toast('Bir yazı girin');
       const w = Math.max(1, Math.min(COLS, Math.round(+b.querySelector('#fd-w').value || 1)));
-      const h = Math.max(1, Math.min(ROWS, Math.round(+b.querySelector('#fd-h').value || 1)));
+      const h = Math.max(1, Math.min(20, Math.round(+b.querySelector('#fd-h').value || 1)));
       let { x, y } = d;
       if (d.isNew) {   // yeni etiket: alandaki masaların ve etiketlerin üstüne binmeyen ilk yer
         const g = lastGroups.find(k => k.id === d.a), placed = [...(g ? g.nos.filter(no => f.t[no]).map(no => boxOf(no, f.t[no])) : []), ...f.d.filter(k => k.a === d.a)];
         ({ x, y } = freeSpot(placed, w, h));
       }
       const { isNew, ...base } = d;
-      const nd = { ...base, label, w, h, x: Math.min(x, COLS - w), y: Math.min(y, ROWS - h) };
+      const nd = { ...base, label, w, h, x: Math.min(x, COLS - w), y };
       const g = floor(); const i = g.d.findIndex(x => x.id === d.id);
       if (i >= 0) g.d[i] = nd; else g.d.push(nd);
       persist(g); App.closeSheet();
@@ -184,7 +193,7 @@ window.Floor = (() => {
       it.onpointerdown = e => {
         if (e.button > 0) return;
         const board = it.closest('.fp-board'), r = board.getBoundingClientRect();
-        drag = { it, board, cell: r.width / COLS, sx: e.clientX, sy: e.clientY, moved: false,
+        drag = { it, board, cell: r.width / COLS, rows: +board.style.getPropertyValue('--rows') || ROWS, sx: e.clientX, sy: e.clientY, moved: false,
           x: +it.style.getPropertyValue('--x'), y: +it.style.getPropertyValue('--y'),
           w: +it.style.getPropertyValue('--w'), h: +it.style.getPropertyValue('--h') };
         it.setPointerCapture(e.pointerId); it.classList.add('is-drag');
@@ -194,7 +203,7 @@ window.Floor = (() => {
         const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
         if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
         const nx = Math.max(0, Math.min(COLS - drag.w, Math.round(drag.x + dx / drag.cell)));
-        const ny = Math.max(0, Math.min(ROWS - drag.h, Math.round(drag.y + dy / drag.cell)));
+        const ny = Math.max(0, Math.min(drag.rows - drag.h, Math.round(drag.y + dy / drag.cell)));
         it.style.transform = `translate(${dx}px,${dy}px)`;
         drag.nx = nx; drag.ny = ny;
         const ghost = drag.board.querySelector('.fp-ghost') || drag.board.appendChild(Object.assign(document.createElement('div'), { className: 'fp-ghost' }));
