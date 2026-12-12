@@ -4,7 +4,29 @@
    Düzenleme modunda masalar ve etiketler sürüklenir; dokununca ayar penceresi açılır. */
 window.Floor = (() => {
   const COLS = 16, ROWS = 10;
-  const SHAPES = { kare: 'Kare (4 kişilik)', yuvarlak: 'Yuvarlak (4 kişilik)', uzun: 'Uzun (6 kişilik)', tabure: 'Bar taburesi (1 kişilik)' };
+  /* masa tipleri: zemindeki boyut (hücre), kişi sayısı ve üstten çizim. Çizim döndürülmemiş hâliyle yapılır. */
+  const C = (x, y, v) => v ? `<rect x="${x - 4}" y="${y - 9}" width="8" height="18" rx="4"/>` : `<rect x="${x - 9}" y="${y - 4}" width="18" height="8" rx="4"/>`;
+  const line = (n, from, to, f) => Array.from({ length: n }, (_, i) => f(from + ((to - from) / (n + 1)) * (i + 1))).join('');
+  const box = (W, H, { t = 0, b = 0, l = 0, r = 0, round = false } = {}) =>
+    line(t, 0, W, x => C(x, 6)) + line(b, 0, W, x => C(x, H - 6)) + line(l, 0, H, y => C(6, y, 1)) + line(r, 0, H, y => C(W - 6, y, 1)) +
+    (round ? `<ellipse class="top" cx="${W / 2}" cy="${H / 2}" rx="${W / 2 - 14}" ry="${H / 2 - 14}"/>` : `<rect class="top" x="14" y="14" width="${W - 28}" height="${H - 28}" rx="9"/>`);
+  const sofa = (x, y, w, h) => `<rect class="sofa" x="${x}" y="${y}" width="${w}" height="${h}" rx="7"/>`;
+  const TYPES = {
+    bistro:   { label: 'Bistro', seats: 2, w: 2, h: 1, draw: () => C(10, 25, 1) + C(90, 25, 1) + '<circle class="top" cx="50" cy="25" r="17"/>' },
+    kare2:    { label: 'Kare', seats: 2, w: 2, h: 2, draw: (W, H) => box(W, H, { t: 1, b: 1 }) },
+    kare:     { label: 'Kare', seats: 4, w: 2, h: 2, draw: (W, H) => box(W, H, { t: 1, b: 1, l: 1, r: 1 }) },
+    yuvarlak: { label: 'Yuvarlak', seats: 4, w: 2, h: 2, draw: (W, H) => box(W, H, { t: 1, b: 1, l: 1, r: 1, round: true }) },
+    yuv6:     { label: 'Büyük yuvarlak', seats: 6, w: 3, h: 3, draw: () => Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3 - Math.PI / 2, x = 75 + 66 * Math.cos(a), y = 75 + 66 * Math.sin(a);
+                return `<rect x="${x - 9}" y="${y - 4}" width="18" height="8" rx="4" transform="rotate(${(a * 180 / Math.PI) + 90} ${x} ${y})"/>`; }).join('') + '<circle class="top" cx="75" cy="75" r="52"/>' },
+    uzun:     { label: 'Uzun', seats: 6, w: 3, h: 2, draw: (W, H) => box(W, H, { t: 2, b: 2, l: 1, r: 1 }) },
+    uzun8:    { label: 'Uzun', seats: 8, w: 4, h: 2, draw: (W, H) => box(W, H, { t: 3, b: 3, l: 1, r: 1 }) },
+    grup:     { label: 'Grup masası', seats: 12, w: 6, h: 2, draw: (W, H) => box(W, H, { t: 5, b: 5, l: 1, r: 1 }) },
+    kanepe:   { label: 'Kanepeli', seats: 4, w: 3, h: 2, draw: (W, H) => sofa(6, 3, W - 12, 18) + line(2, 0, W, x => C(x, H - 6)) + `<rect class="top" x="22" y="30" width="${W - 44}" height="${H - 46}" rx="9"/>` },
+    kose:     { label: 'Köşe koltuk', seats: 6, w: 3, h: 3, draw: (W, H) => sofa(3, 3, W - 6, 18) + sofa(3, 3, 18, H - 6) + C(W - 6, 90, 1) + C(90, H - 6) + `<rect class="top" x="34" y="34" width="${W - 62}" height="${H - 62}" rx="10"/>` },
+    bar:      { label: 'Bar tezgâhı', seats: 4, w: 4, h: 1, draw: (W, H) => `<rect class="top" x="4" y="4" width="${W - 8}" height="20" rx="6"/>` + line(4, 0, W, x => `<circle cx="${x}" cy="37" r="8"/>`) },
+    tabure:   { label: 'Tabure', seats: 1, w: 1, h: 1, draw: () => '<circle class="top" cx="25" cy="25" r="16"/>' },
+  };
+  const typeOf = p => TYPES[p.s] || TYPES.kare;
   const LABELS = ['Bar', 'Kasa', 'Giriş', 'Pencere', 'Mutfak', 'WC', 'Bitki'];
   let editing = false, drag = null;
 
@@ -13,10 +35,7 @@ window.Floor = (() => {
   const floor = () => { const f = S().settings.floor || {}; return { t: { ...(f.t || {}) }, d: (f.d || []).map(x => ({ ...x })) }; };
   const persist = f => Store.save('settings', { ...S().settings, id: 'main', floor: f });
 
-  const size = p => {
-    const base = p.s === 'uzun' ? [3, 2] : p.s === 'tabure' ? [1, 1] : [2, 2];
-    return p.r === 90 ? [base[1], base[0]] : base;
-  };
+  const size = p => { const t = typeOf(p); return (p.r || 0) % 180 ? [t.h, t.w] : [t.w, t.h]; };
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const boxOf = (no, p) => { const [w, h] = size(p); return { no, x: p.x, y: p.y, w, h }; };
 
@@ -46,17 +65,14 @@ window.Floor = (() => {
     return { f, changed };
   }
 
-  /* üstten görünüm: masa + kenarlarda sandalyeler */
-  function art(w, h, round) {
-    const W = w * 50, H = h * 50, ch = [];
-    const tb = w >= 3 ? 2 : w === 1 ? 0 : 1, lr = h >= 3 ? 2 : h === 1 ? 0 : 1;
-    for (let i = 0; i < tb; i++) { const cx = (W / (tb + 1)) * (i + 1); ch.push(`<rect x="${cx - 9}" y="2" width="18" height="8" rx="4"/>`, `<rect x="${cx - 9}" y="${H - 10}" width="18" height="8" rx="4"/>`); }
-    for (let i = 0; i < lr; i++) { const cy = (H / (lr + 1)) * (i + 1); ch.push(`<rect x="2" y="${cy - 9}" width="8" height="18" rx="4"/>`, `<rect x="${W - 10}" y="${cy - 9}" width="8" height="18" rx="4"/>`); }
-    const top = w === 1 ? `<circle class="top" cx="25" cy="25" r="17"/>`
-      : round ? `<ellipse class="top" cx="${W / 2}" cy="${H / 2}" rx="${W / 2 - 13}" ry="${H / 2 - 13}"/>`
-        : `<rect class="top" x="13" y="13" width="${W - 26}" height="${H - 26}" rx="10"/>`;
-    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${ch.join('')}${top}</svg>`;
+  /* üstten görünüm: tipin çizimi, gerekirse döndürülmüş */
+  function art(p) {
+    const t = typeOf(p), W = t.w * 50, H = t.h * 50, r = (p.r || 0) % 360;
+    const tr = r === 90 ? `translate(${H} 0) rotate(90)` : r === 180 ? `translate(${W} ${H}) rotate(180)` : r === 270 ? `translate(0 ${W}) rotate(270)` : '';
+    const [vw, vh] = r % 180 ? [H, W] : [W, H];
+    return `<svg viewBox="0 0 ${vw} ${vh}" aria-hidden="true"><g${tr ? ` transform="${tr}"` : ''}>${t.draw(W, H)}</g></svg>`;
   }
+  const seatsOf = p => typeOf(p).seats;
 
   /* düzenlerken tam zemin; normalde boş alt kısım kesilir */
   function rowsOf(f, g, ai) {
@@ -74,15 +90,15 @@ window.Floor = (() => {
     const multi = groups.length > 1;
     return `${editing ? `<div class="fp-tools note"><span class="grow">Masaları sürükleyip yerleştirin. Şeklini değiştirmek için masaya dokunun.</span>
         <button class="btn sm" data-fp="add">+ Etiket</button><button class="btn sm primary" data-fp="done">Bitti</button></div>` : ''}
-      ${groups.map((g, ai) => `${multi ? `<h3 class="area-h">${esc(g.name)} <span class="muted small">${g.count} masa</span></h3>` : ''}
+      ${groups.map((g, ai) => `<h3 class="area-h">${esc(multi ? g.name : 'Salon')} <span class="muted small">${g.count} masa · ${Array.from({ length: g.count }, (_, i) => seatsOf(f.t[g.from + i + 1])).reduce((a, b) => a + b, 0)} kişilik</span></h3>
       <div class="fp-wrap"><div class="fp-board ${editing ? 'is-edit' : ''}" data-area="${ai}" style="--cols:${COLS};--rows:${rowsOf(f, g, ai)}">
         ${f.d.filter(d => (d.a || 0) === ai).map(d => `<div class="fp-item fp-dec" data-dec="${esc(d.id)}" style="--x:${d.x};--y:${d.y};--w:${d.w};--h:${d.h}"><span>${esc(d.label)}</span></div>`).join('')}
         ${Array.from({ length: g.count }, (_, i) => {
           const no = g.from + i + 1, p = f.t[no], [w, h] = size(p), t = getTable(no), x = info(t);
           const tag = editing ? 'div' : 'a';
-          return `<${tag} class="fp-item fp-t ${x.cls} ${w === 1 ? 'is-tiny' : ''}" ${editing ? `data-no="${no}" role="button" tabindex="0"` : `href="#masalar-${no}"`} aria-label="Masa ${no}, ${esc(x.label)}"
-              style="--x:${p.x};--y:${p.y};--w:${w};--h:${h}">${art(w, h, p.s === 'yuvarlak')}
-            <span class="fp-in"><b>${no}</b>${x.total ? `<span class="fp-sum money">${x.total}</span>` : ''}${x.meta && w > 1 ? `<small>${esc(x.meta)}</small>` : ''}</span>
+          return `<${tag} class="fp-item fp-t ${x.cls} ${Math.min(w, h) === 1 ? 'is-tiny' : ''}" ${editing ? `data-no="${no}" role="button" tabindex="0"` : `href="#masalar-${no}"`} aria-label="Masa ${no}, ${esc(x.label)}"
+              style="--x:${p.x};--y:${p.y};--w:${w};--h:${h}">${art(p)}
+            <span class="fp-in"><b>${no}</b>${x.total ? `<span class="fp-sum money">${x.total}</span>` : ''}${x.meta && Math.min(w, h) > 1 ? `<small>${esc(x.meta)}</small>` : ''}</span>
             ${x.qr ? '<i class="fp-qr">QR</i>' : ''}${x.unpaid ? '<i class="fp-dot" title="Hesap alınmadı"></i>' : ''}</${tag}>`;
         }).join('')}
       </div></div>`).join('')}`;
@@ -92,8 +108,9 @@ window.Floor = (() => {
   function tableSheet(no) {
     const f = floor(), p = f.t[no]; if (!p) return;
     const b = App.sheet(`Masa ${no}`, `
-      <div class="fp-shapes">${Object.entries(SHAPES).map(([k, v]) => `<button class="btn ${p.s === k ? 'primary' : ''}" data-s="${k}">${v}</button>`).join('')}</div>
-      <div class="sheet-foot"><button class="btn" data-rot>Döndür</button><button class="btn primary" data-close>Tamam</button></div>`);
+      <div class="fp-types">${Object.entries(TYPES).map(([k, t]) => `<button class="fp-type" aria-pressed="${typeOf(p) === t}" data-s="${k}">
+        <span class="fp-type-art">${art({ s: k })}</span><b>${t.label}</b><small>${t.seats} kişilik</small></button>`).join('')}</div>
+      <div class="sheet-foot"><button class="btn" data-rot>Döndür</button><button class="btn primary" data-close>Tamam</button></div>`, { wide: true });
     const apply = np => {
       const g = floor(); const [w, h] = size(np);
       const box = { x: Math.min(np.x, COLS - w), y: Math.min(np.y, ROWS - h), w, h };
@@ -101,8 +118,8 @@ window.Floor = (() => {
       if (hit) return Store.toast('Yan tarafta başka masa var; önce masayı boş bir yere taşıyın');
       g.t[no] = { ...np, x: box.x, y: box.y }; persist(g); App.closeSheet();
     };
-    b.querySelectorAll('[data-s]').forEach(x => x.onclick = () => apply({ ...p, s: x.dataset.s, r: x.dataset.s === 'uzun' ? p.r : 0 }));
-    b.querySelector('[data-rot]').onclick = () => apply({ ...p, r: p.r === 90 ? 0 : 90 });
+    b.querySelectorAll('[data-s]').forEach(x => x.onclick = () => apply({ ...p, s: x.dataset.s, r: 0 }));
+    b.querySelector('[data-rot]').onclick = () => apply({ ...p, r: ((p.r || 0) + 90) % 360 });
   }
 
   function decSheet(id, area = 0) {

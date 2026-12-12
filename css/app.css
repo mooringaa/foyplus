@@ -791,7 +791,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--crema);b
 .fp-item,.fp-ghost{position:absolute;left:calc(var(--x) * 100% / var(--cols));top:calc(var(--y) * 100% / var(--rows));width:calc(var(--w) * 100% / var(--cols));height:calc(var(--h) * 100% / var(--rows))}
 .fp-t{display:grid;place-items:center;text-decoration:none;color:var(--ink);--top:var(--panel);--chair:color-mix(in srgb,var(--muted) 45%,transparent);transition:transform .12s}
 .fp-t svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.fp-t svg rect:not(.top){fill:var(--chair)}
+.fp-t svg :is(rect,circle):not(.top):not(.sofa){fill:var(--chair)}
+.fp-t svg .sofa{fill:var(--chair);stroke:color-mix(in srgb,var(--ink) 18%,transparent);stroke-width:1;vector-effect:non-scaling-stroke}
 .fp-t svg .top{fill:var(--top);stroke:color-mix(in srgb,var(--ink) 22%,transparent);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .fp-t:hover svg .top{stroke:var(--crema);stroke-width:2.5}
 .fp-t:active{transform:scale(.97)}
@@ -818,3 +819,16 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--crema);b
 .fp-shapes{display:grid;gap:8px}
 .fp-shapes .btn{justify-content:flex-start}
 @media (max-width:760px){.fp-tools{top:8px}}
+
+/* masa tipi seçici */
+.fp-types{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.fp-type{display:grid;justify-items:center;gap:2px;padding:12px 8px 10px;border-radius:16px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}
+.fp-type:hover{border-color:var(--crema)}
+.fp-type[aria-pressed=true]{border-color:var(--crema);background:var(--crema-soft);box-shadow:0 0 0 2px var(--crema)}
+.fp-type b{font-size:14.5px;font-weight:600;margin-top:6px}
+.fp-type small{font-size:12.5px;color:var(--muted)}
+.fp-type-art{display:grid;place-items:center;width:100%;height:64px}
+.fp-type-art svg{max-width:100%;max-height:64px;width:auto;height:auto;overflow:visible}
+.fp-type-art svg .top{fill:var(--panel);stroke:color-mix(in srgb,var(--ink) 35%,transparent);stroke-width:2}
+.fp-type-art svg :is(rect,circle):not(.top){fill:color-mix(in srgb,var(--muted) 50%,transparent)}
+@media (max-width:420px){.fp-types{grid-template-columns:repeat(2,1fr)}}
