@@ -32,7 +32,7 @@
             <b>${esc(t.label)}</b><small>${esc(t.desc)}</small>
           </button>`).join('')}
         </div>
-        <p class="small muted" style="margin:10px 0 0">${cur ? `<button class="linkish" data-act="theme-auto">Cihazın açık/koyu ayarını izle</button>` : 'Şu an cihazınızın açık/koyu ayarı izleniyor.'}</p>
+        <p class="small muted" style="margin:10px 0 0">${cur !== 'auto' ? `<button class="linkish" data-act="theme-auto">Cihazın açık/koyu ayarını izle</button>` : 'Şu an cihazınızın açık/koyu ayarı izleniyor.'}</p>
       </section>
 
       <section class="set" id="s-uygulama">
